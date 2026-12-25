@@ -1,7 +1,12 @@
 package cn.ogay.wta.feature.settings
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Intent
+import android.os.Build
+import android.os.PersistableBundle
 import android.provider.Settings
 import android.widget.CompoundButton
 import android.widget.SeekBar
@@ -17,6 +22,7 @@ import cn.ogay.wta.core.model.OutfitMode
 import cn.ogay.wta.core.model.PetOverlayConfig
 import cn.ogay.wta.core.model.UserProfile
 import cn.ogay.wta.databinding.PageSettingsBinding
+import cn.ogay.wta.feature.common.TappoConfirmDialog
 import cn.ogay.wta.feature.common.observeVisiblePage
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +43,8 @@ class SettingsPageController(
 ) {
     private val overlayStore = container.petOverlayStore
     private val windows = container.petWindows
+    private val sessionManager = container.sessionManager
+    private val tokenDialog = TappoConfirmDialog(activity)
     private var outfitMode = OutfitMode.FULL
     private val size = PercentControl(
         binding.settingsPetSizeSlider, binding.settingsPetSizeLabel,
@@ -59,6 +67,7 @@ class SettingsPageController(
 
     init {
         binding.settingsLogoutButton.setOnClickListener { viewModel.logout() }
+        binding.settingsCopyTokenButton.setOnClickListener { confirmCopyToken() }
         binding.settingsOverlayButton.setOnClickListener { openOverlaySettings() }
         binding.settingsVersionText.text = activity.getString(
             R.string.settings_version,
@@ -168,20 +177,67 @@ class SettingsPageController(
     private fun observe(visible: Flow<Boolean>) {
         activity.observeVisiblePage(visible) {
             refreshOverlayStatus()
-            coroutineScope {
-                launch {
-                    viewModel.profile.collect(::renderProfile)
-                }
-                launch {
-                    overlayStore.config.collect(::renderConfig)
-                }
-                launch {
-                    windows.hidden.collect { hidden ->
-                        binding.settingsPetVisibilityButton.setText(if (hidden) R.string.pet_show_all else R.string.pet_hide_all)
+            try {
+                coroutineScope {
+                    launch {
+                        viewModel.profile.collect(::renderProfile)
+                    }
+                    launch {
+                        overlayStore.config.collect(::renderConfig)
+                    }
+                    launch {
+                        windows.hidden.collect { hidden ->
+                            binding.settingsPetVisibilityButton.setText(if (hidden) R.string.pet_show_all else R.string.pet_hide_all)
+                        }
                     }
                 }
+            } finally {
+                tokenDialog.dismiss()
             }
         }
+    }
+
+    private fun confirmCopyToken() {
+        if (sessionManager.currentToken() == null) {
+            viewModel.postMessage(activity.getString(R.string.settings_copy_token_unavailable))
+            return
+        }
+        tokenDialog.show(
+            title = activity.getString(R.string.settings_copy_token_confirm_title),
+            message = activity.getString(R.string.settings_copy_token_confirm_message),
+            confirmLabel = activity.getString(R.string.settings_copy_token_confirm_action),
+            danger = true,
+        ) {
+            if (binding.root.isVisible) copyCurrentToken()
+        }
+    }
+
+    private fun copyCurrentToken() {
+        val token = sessionManager.currentToken()
+        if (token == null) {
+            viewModel.postMessage(activity.getString(R.string.settings_copy_token_unavailable))
+            return
+        }
+        val clipboard = activity.getSystemService(ClipboardManager::class.java)
+        val copied = try {
+            if (clipboard == null) {
+                false
+            } else {
+                val clip = ClipData.newPlainText(activity.getString(R.string.settings_copy_token_label), token)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    clip.description.extras = PersistableBundle().apply {
+                        putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    }
+                }
+                clipboard.setPrimaryClip(clip)
+                true
+            }
+        } catch (_: RuntimeException) {
+            false
+        }
+        viewModel.postMessage(
+            activity.getString(if (copied) R.string.settings_copy_token_done else R.string.settings_copy_token_failed),
+        )
     }
 
     private fun renderProfile(profile: UserProfile?) {

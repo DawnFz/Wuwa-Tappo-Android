@@ -39,6 +39,10 @@ class SessionManager(
     private val loginGeneration = MutableStateFlow(0L)
     internal val loginEpoch = loginGeneration.asStateFlow()
 
+    /** Returns the active session token only while signed in. */
+    fun currentToken(): String? =
+        if (state.value is SessionState.SignedIn) tokenHolder.token() else null
+
     /** An input grant belongs to one login, not just to a potentially reused user id. */
     internal fun clickOwner(): ClickOwner? {
         val uid = profile.value?.id ?: return null

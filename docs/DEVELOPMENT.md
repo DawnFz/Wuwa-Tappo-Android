@@ -21,7 +21,7 @@ $stamp = Get-Date -Format yyyyMMdd-HHmmss
 ```
 
 - `versionName`：`0.2.0-test.<stamp>`。
-- `versionCode`：`1_000_000 + (当前时间或标签时间 - 2026-01-01)` 的秒数。
+- `versionCode`：`YYMMDDNN`（例如 `26122501` 表示 2026-12-25 当天第 `1` 次构建；通过 `-PwtaBuildSeq=<1..99>` 指定当日序号，默认为 `1`，也可通过 `-PwtaVersionCode=<整数>` 直接覆盖）。
 - Debug APK：`app/build/outputs/apk/debug/WuwaTappoAndroid-debug-0.2.0-test.<stamp>.apk`（使用本机 debug keystore 签名）。
 - Release APK：`app/build/outputs/apk/release/WuwaTappoAndroid-release-0.2.0-test.<stamp>.apk`（配置了签名时使用 Release 证书签名；未配置或传入 `-PwtaUnsignedRelease=true` 时保持未签名）。
 
@@ -32,7 +32,7 @@ Release 签名优先读取仓库根目录的 `keystore.properties`（已被 `.gi
 - `keystore.properties`：`storeFile`、`storePassword`、`keyAlias`、`keyPassword`；
 - 环境变量：`WTA_KEYSTORE_FILE`、`WTA_KEYSTORE_PASSWORD`、`WTA_KEY_ALIAS`、`WTA_KEY_PASSWORD`。
 
-传入 `-PwtaReleaseVersion=0.2.0` 可生成不带 `-test.<stamp>` 后缀的正式版本号（可选 `-PwtaVersionCode=<整数>` 指定版本号；未传时继续按时间公式递增）。传入 `-PwtaUnsignedRelease=true` 可强制输出未签名 Release：
+传入 `-PwtaReleaseVersion=0.2.0` 可生成不带 `-test.<stamp>` 后缀的正式版本号（可选 `-PwtaBuildSeq=01` 指定当日序号，或 `-PwtaVersionCode=<整数>` 直接指定版本号）。传入 `-PwtaUnsignedRelease=true` 可强制输出未签名 Release：
 
 ```powershell
 # 使用正式版本号构建已签名的 Release APK（需先配置 keystore.properties 或环境变量）
@@ -62,8 +62,8 @@ $stamp = Get-Date -Format yyyyMMdd-HHmmss
 脚本依赖 `git` 在 `PATH` 中，并从环境变量或 `local.properties` 定位 `build-tools/37.0.0`：
 
 ```powershell
-# 执行构建并核验（带正式版本号，按本机签名配置自动校验）
-python tools/verify-local.py --build --release-version 0.2.0 --stamp $stamp
+# 执行构建并核验（带正式版本号与当日序号，按本机签名配置自动校验）
+python tools/verify-local.py --build --release-version 0.2.0 --build-seq 1 --stamp $stamp
 
 # 执行构建并核验（本机 debug key 签名的 R8 烟测包）
 python tools/verify-local.py --build --local-release --stamp $stamp

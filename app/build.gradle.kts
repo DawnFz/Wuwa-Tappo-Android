@@ -1,6 +1,5 @@
 import java.io.File
 import java.time.LocalDateTime
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Properties
 
@@ -9,21 +8,20 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// Local test builds must be distinguishable: every build gets a timestamped
-// test version and a monotonically increasing versionCode. Pass
-// -PwtaBuildStamp=... to reproduce a specific label, or -PwtaReleaseVersion=...
-// for a formal release version name (and optionally -PwtaVersionCode=...).
+// Local test builds get a timestamped versionName (unless -PwtaReleaseVersion=...
+// is passed). versionCode uses YYMMDDNN (e.g. 26122501 for 2026-12-25 build #01)
+// controlled by -PwtaBuildSeq (1..99, default 1), or overridden via -PwtaVersionCode.
 val wtaBuildStamp = providers.gradleProperty("wtaBuildStamp").orNull
     ?: LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
 val wtaReleaseVersion = providers.gradleProperty("wtaReleaseVersion").orNull?.trim()?.takeIf { it.isNotEmpty() }
 val wtaVersionName = wtaReleaseVersion ?: "0.2.0-test.$wtaBuildStamp"
 val wtaBuildTime = runCatching {
     LocalDateTime.parse(wtaBuildStamp, DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
-}.getOrNull()
+}.getOrNull() ?: LocalDateTime.now()
+val wtaBuildSeq = providers.gradleProperty("wtaBuildSeq").orNull?.trim()?.toIntOrNull() ?: 1
+require(wtaBuildSeq in 1..99) { "wtaBuildSeq must be between 1 and 99 (got $wtaBuildSeq)" }
 val wtaVersionCode = providers.gradleProperty("wtaVersionCode").orNull?.toIntOrNull() ?: (
-    1_000_000 + (
-        (wtaBuildTime ?: LocalDateTime.now()).atZone(ZoneId.systemDefault()).toEpochSecond() - 1_767_225_600L
-        ).toInt()
+    ((wtaBuildTime.year % 100) * 10_000 + wtaBuildTime.monthValue * 100 + wtaBuildTime.dayOfMonth) * 100 + wtaBuildSeq
     )
 
 // Local shrinker smoke tests can coexist with this machine's Debug install.

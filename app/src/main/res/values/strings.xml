@@ -130,6 +130,14 @@
     <string name="settings_player_id">玩家 ID：%1$s</string>
     <string name="settings_logout">退出登录</string>
     <string name="settings_logout_note">退出后会保留缓存 Token，可在登录页快速登录。</string>
+    <string name="settings_copy_token">复制当前 Token</string>
+    <string name="settings_copy_token_label">Wuwa Tappo Token</string>
+    <string name="settings_copy_token_confirm_title">复制当前 Token？</string>
+    <string name="settings_copy_token_confirm_message">Token 等同于你的账号登录凭据，可用于在电脑等其他设备上同步登录而不顶掉当前会话。确认后将复制到系统剪贴板，请勿泄露或分享给他人，粘贴完成后建议及时清空剪贴板。</string>
+    <string name="settings_copy_token_confirm_action">确认复制</string>
+    <string name="settings_copy_token_done">已复制当前 Token，请勿分享给他人</string>
+    <string name="settings_copy_token_unavailable">当前没有可复制的 Token</string>
+    <string name="settings_copy_token_failed">复制失败，请稍后重试</string>
     <string name="settings_overlay_title">桌宠悬浮窗</string>
     <string name="settings_overlay_status_granted">悬浮窗权限：已授予</string>
     <string name="settings_overlay_status_missing">悬浮窗权限：未授予</string>

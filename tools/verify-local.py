@@ -33,8 +33,6 @@ def resolve_sdk() -> Path:
 
 
 SDK = resolve_sdk()
-EXPECTED_VERSION_FORMULA = 1_000_000
-VERSION_EPOCH = 1_767_225_600
 EXCLUDED_ENTRY = re.compile(
     r"(?i)(?:^|/)(?:reference|screenshots?|decompiled|jadx(?:_out)?|apktool(?:_out)?|"
     r"pc-extract|local_dev_token|credentials?|\.env)(?:/|\.|$)|"
@@ -55,7 +53,7 @@ def has_release_signing() -> bool:
     return (ROOT / "keystore.properties").is_file() or bool(os.environ.get("WTA_KEYSTORE_FILE", "").strip())
 
 
-def build(stamp: str, local_release: bool, release_version: str | None, unsigned_release: bool) -> Path:
+def build(stamp: str, local_release: bool, release_version: str | None, unsigned_release: bool, build_seq: int) -> Path:
     if not re.fullmatch(r"[0-9]{8}-[0-9]{6}", stamp):
         raise ValueError("Build stamp must be yyyyMMdd-HHmmss")
     args: list[object] = [
@@ -65,6 +63,7 @@ def build(stamp: str, local_release: bool, release_version: str | None, unsigned
         "assembleDebug",
         "assembleRelease",
         f"-PwtaBuildStamp={stamp}",
+        f"-PwtaBuildSeq={build_seq}",
     ]
     if local_release:
         args.append("-PwtaLocalRelease=true")
@@ -137,14 +136,15 @@ def lint_results() -> None:
     print(f"Lint: {totals['Error']} errors, {totals['Warning']} warnings (fatal=0)")
 
 
-def expected_version(stamp: str, release_version: str | None) -> tuple[str, int]:
-    local = datetime.strptime(stamp, "%Y%m%d-%H%M%S").astimezone()
+def expected_version(stamp: str, release_version: str | None, build_seq: int) -> tuple[str, int]:
+    local = datetime.strptime(stamp, "%Y%m%d-%H%M%S")
     version = release_version if release_version else "0.2.0-test." + stamp
-    return version, EXPECTED_VERSION_FORMULA + int(local.timestamp()) - VERSION_EPOCH
+    code = ((local.year % 100) * 10_000 + local.month * 100 + local.day) * 100 + build_seq
+    return version, code
 
 
-def verify_package(kind: str, stamp: str, local_release: bool, signed_release: bool, release_version: str | None) -> tuple[Path, str]:
-    version, code = expected_version(stamp, release_version)
+def verify_package(kind: str, stamp: str, local_release: bool, signed_release: bool, release_version: str | None, build_seq: int) -> tuple[Path, str]:
+    version, code = expected_version(stamp, release_version, build_seq)
     label = "release-local" if local_release and kind == "release" else kind
     directory = ROOT / "app/build/outputs/apk" / kind
     metadata = json_read(directory / "output-metadata.json")
@@ -327,12 +327,15 @@ def main() -> int:
     parser.add_argument("--local-release", action="store_true", help="also sign a separate local-only R8 Release with the Android debug key")
     parser.add_argument("--unsigned-release", action="store_true", help="force an unsigned Release build/check even if release signing is configured")
     parser.add_argument("--release-version", help="formal versionName (e.g. 0.2.0) instead of 0.2.0-test.<stamp>")
+    parser.add_argument("--build-seq", type=int, default=1, help="daily sequence number (1..99) for YYMMDDNN versionCode")
     parser.add_argument("--stamp", help="yyyyMMdd-HHmmss common build label; defaults to current local time")
     parser.add_argument("--debug-stamp", help="debug APK label when checking outputs from separate builds")
     parser.add_argument("--release-stamp", help="release APK label when checking outputs from separate builds")
     options = parser.parse_args()
     stamp = options.stamp or datetime.now().astimezone().strftime("%Y%m%d-%H%M%S")
     release_version = options.release_version.strip() if options.release_version else None
+    if not 1 <= options.build_seq <= 99:
+        parser.error("--build-seq must be between 1 and 99")
     if options.local_release and options.unsigned_release:
         parser.error("--local-release and --unsigned-release cannot be combined")
     if options.local_release and not options.build:
@@ -340,13 +343,13 @@ def main() -> int:
     if options.build and (options.debug_stamp or options.release_stamp):
         parser.error("separate artifact stamps cannot be combined with --build")
     if options.build:
-        build(stamp, options.local_release, release_version, options.unsigned_release)
+        build(stamp, options.local_release, release_version, options.unsigned_release, options.build_seq)
     debug_stamp = options.debug_stamp or stamp
     release_stamp = options.release_stamp or stamp
     signed_release = (not options.local_release) and (not options.unsigned_release) and has_release_signing()
     print(f"Local verifier: debug={debug_stamp}, release={release_stamp}")
-    verify_package("debug", debug_stamp, False, False, release_version)
-    verify_package("release", release_stamp, options.local_release, signed_release, release_version)
+    verify_package("debug", debug_stamp, False, False, release_version, options.build_seq)
+    verify_package("release", release_stamp, options.local_release, signed_release, release_version, options.build_seq)
     verify_resource_manifest()
     return 0
 

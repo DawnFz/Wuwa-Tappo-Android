@@ -516,6 +516,25 @@ class SessionManagerTest {
         assertNull(session.touchMode(after))
     }
 
+    @Test
+    fun currentTokenOnlyExposedWhileSignedIn() = runTest {
+        val store = FakeSessionStore(
+            StoredSession(
+                token = "stored-token",
+                cachedToken = "stored-token",
+                expireAtMs = farExpiry,
+            ),
+        )
+        val auth = FakeAuthApi().apply { profileResult = ApiResult.Success(profile) }
+        val session = SessionManager(store, auth, SessionTokenHolder()) { now }
+
+        assertNull(session.currentToken())
+        session.restore()
+        assertEquals("stored-token", session.currentToken())
+        session.logout()
+        assertNull(session.currentToken())
+    }
+
     private class FakeSessionStore(
         var stored: StoredSession = StoredSession(),
     ) : SessionStore {
