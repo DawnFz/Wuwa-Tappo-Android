@@ -1,6 +1,8 @@
+import java.io.File
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -9,19 +11,58 @@ plugins {
 
 // Local test builds must be distinguishable: every build gets a timestamped
 // test version and a monotonically increasing versionCode. Pass
-// -PwtaBuildStamp=... to reproduce a specific label.
+// -PwtaBuildStamp=... to reproduce a specific label, or -PwtaReleaseVersion=...
+// for a formal release version name (and optionally -PwtaVersionCode=...).
 val wtaBuildStamp = providers.gradleProperty("wtaBuildStamp").orNull
     ?: LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
-val wtaVersionName = "0.2.0-test.$wtaBuildStamp"
+val wtaReleaseVersion = providers.gradleProperty("wtaReleaseVersion").orNull?.trim()?.takeIf { it.isNotEmpty() }
+val wtaVersionName = wtaReleaseVersion ?: "0.2.0-test.$wtaBuildStamp"
 val wtaBuildTime = runCatching {
     LocalDateTime.parse(wtaBuildStamp, DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
 }.getOrNull()
-val wtaVersionCode = 1_000_000 + (
-    (wtaBuildTime ?: LocalDateTime.now()).atZone(ZoneId.systemDefault()).toEpochSecond() - 1_767_225_600L
-    ).toInt()
+val wtaVersionCode = providers.gradleProperty("wtaVersionCode").orNull?.toIntOrNull() ?: (
+    1_000_000 + (
+        (wtaBuildTime ?: LocalDateTime.now()).atZone(ZoneId.systemDefault()).toEpochSecond() - 1_767_225_600L
+        ).toInt()
+    )
 
-// Local shrinker smoke tests can update this machine's Debug install. Never sign a normal release this way.
+// Local shrinker smoke tests can coexist with this machine's Debug install.
 val localRelease = providers.gradleProperty("wtaLocalRelease").orNull == "true"
+val unsignedRelease = providers.gradleProperty("wtaUnsignedRelease").orNull == "true"
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val releaseSigningProps: Map<String, String>? = when {
+    keystorePropertiesFile.isFile -> Properties().apply {
+        keystorePropertiesFile.inputStream().use(::load)
+    }.let { props ->
+        mapOf(
+            "storeFile" to props.getProperty("storeFile").orEmpty().trim(),
+            "storePassword" to props.getProperty("storePassword").orEmpty(),
+            "keyAlias" to props.getProperty("keyAlias").orEmpty().trim(),
+            "keyPassword" to props.getProperty("keyPassword").orEmpty(),
+        )
+    }
+    !System.getenv("WTA_KEYSTORE_FILE").isNullOrBlank() -> mapOf(
+        "storeFile" to System.getenv("WTA_KEYSTORE_FILE").orEmpty().trim(),
+        "storePassword" to System.getenv("WTA_KEYSTORE_PASSWORD").orEmpty(),
+        "keyAlias" to System.getenv("WTA_KEY_ALIAS").orEmpty().trim(),
+        "keyPassword" to System.getenv("WTA_KEY_PASSWORD").orEmpty(),
+    )
+    else -> null
+}
+
+val useReleaseSigning = !localRelease && !unsignedRelease && releaseSigningProps != null
+val releaseStoreFile: File? = if (useReleaseSigning) {
+    val props = checkNotNull(releaseSigningProps)
+    val missing = props.filterValues { it.isBlank() }.keys
+    require(missing.isEmpty()) { "Missing release signing fields: ${missing.joinToString(", ")}" }
+    val rawPath = props.getValue("storeFile")
+    val resolved = File(rawPath).let { if (it.isAbsolute) it else rootProject.file(rawPath) }
+    require(resolved.isFile) { "Release keystore file not found: $resolved" }
+    resolved
+} else {
+    null
+}
 
 android {
     namespace = "cn.ogay.wta"
@@ -36,6 +77,18 @@ android {
         versionName = wtaVersionName
     }
 
+    if (useReleaseSigning) {
+        val props = checkNotNull(releaseSigningProps)
+        signingConfigs {
+            create("release") {
+                storeFile = checkNotNull(releaseStoreFile)
+                storePassword = props.getValue("storePassword")
+                keyAlias = props.getValue("keyAlias")
+                keyPassword = props.getValue("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -43,6 +96,8 @@ android {
             if (localRelease) {
                 applicationIdSuffix = ".localrelease"
                 signingConfig = signingConfigs.getByName("debug")
+            } else if (useReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

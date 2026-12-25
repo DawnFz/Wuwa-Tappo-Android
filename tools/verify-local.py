@@ -51,7 +51,11 @@ def run(*args: object, expected: int = 0) -> str:
     return output
 
 
-def build(stamp: str, local_release: bool) -> Path:
+def has_release_signing() -> bool:
+    return (ROOT / "keystore.properties").is_file() or bool(os.environ.get("WTA_KEYSTORE_FILE", "").strip())
+
+
+def build(stamp: str, local_release: bool, release_version: str | None, unsigned_release: bool) -> Path:
     if not re.fullmatch(r"[0-9]{8}-[0-9]{6}", stamp):
         raise ValueError("Build stamp must be yyyyMMdd-HHmmss")
     args: list[object] = [
@@ -64,6 +68,10 @@ def build(stamp: str, local_release: bool) -> Path:
     ]
     if local_release:
         args.append("-PwtaLocalRelease=true")
+    if unsigned_release:
+        args.append("-PwtaUnsignedRelease=true")
+    if release_version:
+        args.append(f"-PwtaReleaseVersion={release_version}")
     args.extend(("--offline", "--console=plain"))
     log = run(*args)
     report = ROOT / "build" / f"verify-local-{stamp}.log"
@@ -129,13 +137,14 @@ def lint_results() -> None:
     print(f"Lint: {totals['Error']} errors, {totals['Warning']} warnings (fatal=0)")
 
 
-def expected_version(stamp: str) -> tuple[str, int]:
+def expected_version(stamp: str, release_version: str | None) -> tuple[str, int]:
     local = datetime.strptime(stamp, "%Y%m%d-%H%M%S").astimezone()
-    return "0.2.0-test." + stamp, EXPECTED_VERSION_FORMULA + int(local.timestamp()) - VERSION_EPOCH
+    version = release_version if release_version else "0.2.0-test." + stamp
+    return version, EXPECTED_VERSION_FORMULA + int(local.timestamp()) - VERSION_EPOCH
 
 
-def verify_package(kind: str, stamp: str, local_release: bool) -> tuple[Path, str]:
-    version, code = expected_version(stamp)
+def verify_package(kind: str, stamp: str, local_release: bool, signed_release: bool, release_version: str | None) -> tuple[Path, str]:
+    version, code = expected_version(stamp, release_version)
     label = "release-local" if local_release and kind == "release" else kind
     directory = ROOT / "app/build/outputs/apk" / kind
     metadata = json_read(directory / "output-metadata.json")
@@ -153,7 +162,7 @@ def verify_package(kind: str, stamp: str, local_release: bool) -> tuple[Path, st
     verify_alignment(apk)
     verify_archive(apk)
     verify_badging(apk, kind, version, code, local_release)
-    verify_signer(apk, kind, local_release)
+    verify_signer(apk, kind, local_release, signed_release)
     print(f"{kind}: {apk.relative_to(ROOT)} ({apk.stat().st_size} bytes)")
     print(f"  versionCode={code}; SHA-256={digest}")
     return apk, digest
@@ -221,16 +230,21 @@ def verify_badging(apk: Path, kind: str, version: str, code: int, local_release:
     print(f"  Manifest: {app_id}; SDK 31/37; LoginActivity; protected ShizukuProvider; no services or prohibited input permissions")
 
 
-def verify_signer(apk: Path, kind: str, local_release: bool) -> None:
-    must_be_signed = kind == "debug" or (kind == "release" and local_release)
+def verify_signer(apk: Path, kind: str, local_release: bool, signed_release: bool) -> None:
+    must_be_signed = kind == "debug" or (kind == "release" and (local_release or signed_release))
     result = subprocess.run([str(SDK / "apksigner.bat"), "verify", "--verbose", str(apk)], capture_output=True)
     output = (result.stdout + result.stderr).decode("utf-8", errors="replace")
     if must_be_signed:
         if result.returncode != 0 or "Verified using v2 scheme (APK Signature Scheme v2): true" not in output:
             raise AssertionError(f"signed APK verification failed: {output}")
         if "Number of signers: 1" not in output:
-            raise AssertionError(f"expected one local signer: {output}")
-        print("  Signer: v2 valid; exactly one local signer")
+            raise AssertionError(f"expected one signer: {output}")
+        if kind == "debug":
+            print("  Signer: v2 valid; exactly one local signer")
+        elif local_release:
+            print("  Signer: v2 valid; exactly one local debug-key signer")
+        else:
+            print("  Signer: v2 valid; exactly one release signer")
         if kind == "release":
             mapping = ROOT / "app/build/outputs/mapping/release/mapping.txt"
             rules = mapping.read_text(encoding="utf-8")
@@ -282,6 +296,8 @@ def verify_gitignore() -> None:
         "build/local.apk",
         "local.properties",
         "local.keystore",
+        "keystore.properties",
+        "wta-release.jks",
         ".env.local",
         "build-check.log",
     )
@@ -309,22 +325,28 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", action="store_true", help="run full offline JVM, lint, Debug and Release build")
     parser.add_argument("--local-release", action="store_true", help="also sign a separate local-only R8 Release with the Android debug key")
+    parser.add_argument("--unsigned-release", action="store_true", help="force an unsigned Release build/check even if release signing is configured")
+    parser.add_argument("--release-version", help="formal versionName (e.g. 0.2.0) instead of 0.2.0-test.<stamp>")
     parser.add_argument("--stamp", help="yyyyMMdd-HHmmss common build label; defaults to current local time")
     parser.add_argument("--debug-stamp", help="debug APK label when checking outputs from separate builds")
     parser.add_argument("--release-stamp", help="release APK label when checking outputs from separate builds")
     options = parser.parse_args()
     stamp = options.stamp or datetime.now().astimezone().strftime("%Y%m%d-%H%M%S")
+    release_version = options.release_version.strip() if options.release_version else None
+    if options.local_release and options.unsigned_release:
+        parser.error("--local-release and --unsigned-release cannot be combined")
     if options.local_release and not options.build:
         parser.error("--local-release requires --build")
     if options.build and (options.debug_stamp or options.release_stamp):
         parser.error("separate artifact stamps cannot be combined with --build")
     if options.build:
-        build(stamp, options.local_release)
+        build(stamp, options.local_release, release_version, options.unsigned_release)
     debug_stamp = options.debug_stamp or stamp
     release_stamp = options.release_stamp or stamp
+    signed_release = (not options.local_release) and (not options.unsigned_release) and has_release_signing()
     print(f"Local verifier: debug={debug_stamp}, release={release_stamp}")
-    verify_package("debug", debug_stamp, False)
-    verify_package("release", release_stamp, options.local_release)
+    verify_package("debug", debug_stamp, False, False, release_version)
+    verify_package("release", release_stamp, options.local_release, signed_release, release_version)
     verify_resource_manifest()
     return 0
 
