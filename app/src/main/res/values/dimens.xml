@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="collection_image_request">160dp</dimen>
+    <dimen name="preset_image_request">96dp</dimen>
+    <dimen name="preview_character_request">240dp</dimen>
+    <dimen name="preview_accessory_request">96dp</dimen>
+    <dimen name="preview_emote_request">64dp</dimen>
+    <dimen name="dialog_image_request">200dp</dimen>
+    <dimen name="synthesis_result_request">160dp</dimen>
+    <dimen name="synthesis_slot_request">128dp</dimen>
+    <dimen name="picker_image_request">96dp</dimen>
+</resources>

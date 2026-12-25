@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Wuwa Tappo Android</string>
+
+    <!-- Login -->
+    <string name="login_subtitle">先验证身份，再管理你的角色与表情</string>
+    <string name="login_restore_title">正在验证登录状态…</string>
+    <string name="login_restoring_description">正在验证登录状态</string>
+    <string name="login_method_uid">玩家 ID</string>
+    <string name="login_method_token">Token</string>
+    <string name="login_player_id_hint">玩家 ID</string>
+    <string name="login_code_hint">6 位验证码</string>
+    <string name="login_code_notice">验证码将发送至游戏内邮箱，请进入游戏查收。</string>
+    <string name="login_send_code">发送验证码</string>
+    <string name="login_send_code_countdown">重新发送（%1$ds）</string>
+    <string name="login_uid_button">登录</string>
+    <string name="login_token_hint">粘贴 Token</string>
+    <string name="login_token_notice">Token 只保存在本机应用私有存储中。</string>
+    <string name="login_token_button">使用 Token 登录</string>
+    <string name="login_cached_title">上次登录账号</string>
+    <string name="login_cached_account">%1$s（ID: %2$s）</string>
+    <string name="login_cached_player">玩家 ID: %1$s</string>
+    <string name="login_cached_unknown">已缓存账号</string>
+    <string name="login_cached_token">Token 尾号 %1$s</string>
+    <string name="login_cached_login">使用缓存 Token 登录</string>
+    <string name="login_cached_clear">清除缓存</string>
+    <string name="login_retry">重试</string>
+    <string name="login_clear_stored">清除本地登录信息</string>
+    <string name="login_busy_description">正在处理</string>
+    <string name="login_privacy_note">登录凭据仅保存在本机应用私有存储中。</string>
+
+    <!-- Navigation and shared actions -->
+    <string name="nav_bag">背包</string>
+    <string name="nav_atlas">图鉴</string>
+    <string name="nav_synthesis">合成</string>
+    <string name="nav_online">联机</string>
+    <string name="nav_settings">设置</string>
+    <string name="action_retry">重试</string>
+    <string name="action_cancel">取消</string>
+    <string name="init_banner_error">基础数据加载失败：%1$s</string>
+
+    <!-- Bag -->
+    <string name="bag_loading">正在加载账号数据…</string>
+    <string name="bag_outfit_summary">角色：%1$s · 配件：%2$s · 表情：%3$d/5</string>
+    <string name="bag_no_character">未选择</string>
+    <string name="bag_no_accessory">未佩戴</string>
+    <string name="bag_my_presets">我的预设</string>
+    <string name="bag_category_recent">最近获得</string>
+    <string name="bag_category_character">角色</string>
+    <string name="bag_category_accessory">配件</string>
+    <string name="bag_category_emote">表情</string>
+    <string name="bag_error_bag">背包加载失败：%1$s</string>
+    <string name="bag_error_presets">预设加载失败：%1$s</string>
+    <string name="bag_retry_sync">重试同步</string>
+    <string name="bag_count">共 %1$d 件</string>
+    <string name="bag_empty">这个分类还没有收集物</string>
+    <string name="bag_load_more">加载更多（%1$d/%2$d）</string>
+    <string name="preset_unknown">预设 #%1$d</string>
+
+    <!-- Shared item labels and dialog -->
+    <string name="item_type_character">角色</string>
+    <string name="item_type_accessory">配件</string>
+    <string name="item_type_emote">表情</string>
+    <string name="item_type_unknown">物品</string>
+    <string name="item_rarity_common">普通</string>
+    <string name="item_rarity_uncommon">精良</string>
+    <string name="item_rarity_rare">稀有</string>
+    <string name="item_rarity_epic">史诗</string>
+    <string name="item_rarity_unknown">未知</string>
+    <string name="item_dialog_meta_owned">%1$s · %2$s · 数量 %3$d</string>
+    <string name="item_dialog_meta_unowned">%1$s · %2$s · 未拥有</string>
+    <string name="item_dialog_use">使用</string>
+    <string name="item_dialog_unequip">卸下</string>
+    <string name="item_dialog_favorite">收藏</string>
+    <string name="item_dialog_unfavorite">取消收藏</string>
+    <string name="item_dialog_close">关闭</string>
+    <string name="item_equipped">使用中</string>
+    <string name="item_favorite_on">已收藏</string>
+
+    <!-- Preset dialogs -->
+    <string name="preset_actions_title">预设操作</string>
+    <string name="preset_action_apply">应用预设</string>
+    <string name="preset_action_update">覆盖保存为当前装扮</string>
+    <string name="preset_action_delete">删除预设</string>
+    <string name="preset_delete_title">删除预设</string>
+    <string name="preset_delete_message">确定删除这个预设吗？</string>
+    <string name="preset_delete_confirm">删除</string>
+
+    <!-- Atlas -->
+    <string name="atlas_category_all">全部</string>
+    <string name="atlas_filter_role">角色</string>
+    <string name="atlas_filter_series">系列</string>
+    <string name="atlas_filter_rarity">稀有度</string>
+    <string name="atlas_missing_only">仅看缺少</string>
+    <string name="atlas_missing_count">还缺 %1$d 种</string>
+    <string name="atlas_complete">当前范围内的收集物已集齐</string>
+    <string name="atlas_filter_summary">筛选：%1$s</string>
+    <string name="atlas_filter_clear">清除筛选</string>
+    <string name="atlas_filter_dialog_title">选择%1$s</string>
+    <string name="atlas_filter_all_option">全部</string>
+    <string name="atlas_filter_active">%1$s：%2$s</string>
+    <string name="atlas_filter_separator">、</string>
+    <string name="atlas_section_count">已拥有 %1$d/%2$d 种</string>
+    <string name="atlas_progress_pending">已拥有 —/%1$d 种</string>
+    <string name="atlas_state_collapsed">已折叠</string>
+    <string name="atlas_state_expanded">已展开</string>
+    <string name="atlas_section_description">%1$s，%2$s</string>
+    <string name="atlas_empty">没有符合条件的图鉴条目</string>
+    <string name="atlas_load_more">加载更多（%1$d/%2$d）</string>
+    <string name="atlas_bag_notice">背包尚未同步，拥有状态可能不准确</string>
+    <string name="atlas_owned">已拥有</string>
+    <string name="atlas_unowned">未拥有</string>
+
+    <!-- Synthesis and redeem -->
+    <string name="synthesis_mode_same">平阶合成</string>
+    <string name="synthesis_mode_upgrade">升阶合成</string>
+    <string name="synthesis_start">合成</string>
+    <string name="synthesis_running">正在合成…</string>
+    <string name="synthesis_bag_error">背包数据加载失败，暂时无法合成：%1$s</string>
+    <string name="synthesis_redeem_title">兑换码</string>
+    <string name="synthesis_redeem_hint">输入兑换码</string>
+    <string name="synthesis_redeem_button">兑换</string>
+    <string name="synthesis_redeem_note">兑换成功后会刷新背包。</string>
+    <string name="synthesis_result_unknown">物品 #%1$d</string>
+
+    <!-- Settings -->
+    <string name="settings_title">设置</string>
+    <string name="settings_account_title">账号</string>
+    <string name="settings_account_loading">正在加载账号…</string>
+    <string name="settings_player_id">玩家 ID：%1$s</string>
+    <string name="settings_logout">退出登录</string>
+    <string name="settings_logout_note">退出后会保留缓存 Token，可在登录页快速登录。</string>
+    <string name="settings_overlay_title">桌宠悬浮窗</string>
+    <string name="settings_overlay_status_granted">悬浮窗权限：已授予</string>
+    <string name="settings_overlay_status_missing">悬浮窗权限：未授予</string>
+    <string name="settings_overlay_open">打开系统权限设置</string>
+    <string name="settings_overlay_note">暂隐会收起自己和成员的桌宠，不会退房。可在这里恢复，重启应用后自动解除。后台被系统清理时，重新打开应用即可恢复已启用的桌宠。</string>
+    <string name="settings_overlay_enable">显示桌宠</string>
+    <string name="settings_overlay_enable_note">仅控制自己的桌宠。关闭后保留位置与外观设置。</string>
+    <string name="settings_overlay_click_through">点击穿透</string>
+    <string name="settings_overlay_click_through_note">仅自己的桌宠可穿透。不透明度跟随下方设置，超过系统上限时只限制穿透显示，不改保存值。成员桌宠仍可触摸。</string>
+    <string name="settings_overlay_size">桌宠大小（自己和成员）：%1$d%%</string>
+    <string name="settings_overlay_opacity">不透明度：%1$d%%</string>
+    <string name="settings_overlay_opacity_limited">不透明度：%1$d%%（穿透时 %2$d%%）</string>
+    <string name="settings_overlay_reset_position">重置横竖屏位置</string>
+    <string name="settings_overlay_random_outfit_note">手动换装会同步到账号。整套包含随机表情，单项保留兼容的已装备表情。</string>
+    <string name="settings_overlay_permission_needed">需要先授予“显示在其他应用上层”权限</string>
+    <string name="settings_overlay_start_failed">无法显示桌宠，请稍后重试</string>
+    <string name="settings_no_emotes">还没有装备表情</string>
+    <string name="settings_about_title">关于</string>
+    <string name="settings_version">版本 %1$s</string>
+    <string name="settings_disclaimer">个人学习性质的非官方客户端，与库洛游戏无关。角色、配件与表情素材归原权利人所有，运行时从官方接口加载并缓存。</string>
+    <string name="settings_privacy_note">无统计埋点或第三方崩溃上报，联网仅用于访问 Wuwa Tappo 及素材服务，账号凭据与设置只保存在本机。</string>
+    <string name="settings_open_source_title">第三方组件</string>
+    <string name="settings_open_source_body">使用 Kotlin、AndroidX、Material Components、OkHttp、kotlinx.serialization、kotlinx.coroutines、Shizuku API 与 libsu 开源组件；部分界面资源来自 lliooly/wuwa-tappo-assets。</string>
+    <string name="settings_repository">GitHub 仓库：https://github.com/DawnFz/Wuwa-Tappo-Android</string>
+    <string name="settings_overlay_unavailable">没有可用的系统设置页面</string>
+    <string name="settings_version_unknown">未知</string>
+
+    <!-- Online room -->
+    <string name="room_create">创建房间</string>
+    <string name="room_no_hint">房间号</string>
+    <string name="room_join">加入房间</string>
+    <string name="room_random_join">随机加入公开房间</string>
+    <string name="room_idle_note">房间号由创建者分享。随机加入会进入一个公开房间。</string>
+    <string name="room_number">房间号：%1$s</string>
+    <string name="room_connection_connecting">正在连接房间…</string>
+    <string name="room_connection_connected">已连接</string>
+    <string name="room_connection_reconnecting">连接中断，正在重连…</string>
+    <string name="room_connection_disconnected">连接已断开</string>
+    <string name="room_status_public">公开房间，其他玩家可随机加入</string>
+    <string name="room_status_private">私密房间，仅凭房间号加入</string>
+    <string name="room_public_switch">公开房间</string>
+    <string name="room_public_note">只有房主可以切换公开状态。</string>
+    <string name="room_leave">离开房间</string>
+    <string name="room_reconnect">重新连接</string>
+    <string name="room_syncing">正在同步房间资料…</string>
+    <string name="room_sync_roster_failed">成员名单未同步</string>
+    <string name="room_sync_desktop_failed">成员外观未同步</string>
+    <string name="room_sync_failed">房间资料未同步</string>
+    <string name="room_sync_retry">重新同步</string>
+    <string name="room_members_title">房间成员（%1$d）</string>
+    <string name="room_member_owner">房主</string>
+    <string name="room_member_self">我</string>
+    <string name="room_member_offline_badge">离线</string>
+    <string name="room_member_role">角色：%1$s</string>
+    <string name="room_member_role_unknown">角色未同步</string>
+    <string name="room_member_accessory">配件：%1$s</string>
+    <string name="room_member_uid">UID %1$d</string>
+    <string name="room_member_online">在线</string>
+    <string name="room_member_offline_state">离线</string>
+    <string name="room_member_fallback">玩家 %1$d</string>
+    <string name="room_members_unknown">成员信息同步中…</string>
+    <string name="room_overlay_hint">授予“显示在其他应用上层”权限后才会显示房间成员的桌宠。</string>
+    <string name="room_overlay_permission">开启悬浮窗权限</string>
+    <string name="room_overlay_permission_unavailable">没有可用的系统设置页面</string>
+    <string name="room_loading">正在处理房间请求…</string>
+    <string name="room_overlay_pet_description">房间成员桌宠：%1$s</string>
+    <string name="room_only_show_self">仅显示自己</string>
+    <string name="room_only_show_self_note">开启后只显示自己的桌宠；关闭后可单独隐藏其他玩家的桌宠。</string>
+    <string name="room_member_hide_pet">隐藏%1$s的桌宠</string>
+    <string name="room_member_show_pet">显示%1$s的桌宠</string>
+
+    <!-- Desktop pet overlay -->
+    <string name="overlay_status_loading">素材加载中…</string>
+    <string name="overlay_status_error">素材加载失败，点击重试</string>
+    <string name="overlay_pet_description">桌宠，点击打开表情菜单，拖动可移动</string>
+    <string name="overlay_menu_description">桌宠表情菜单</string>
+
+    <!-- Redesigned original-style pages -->
+    <string name="login_title">登录 Wuwa Tappo</string>
+    <string name="login_player_id_label">玩家 ID</string>
+    <string name="login_code_label">验证码</string>
+    <string name="bag_preset_hint">点空位保存，点预设查看操作</string>
+    <string name="bag_preset_count">%1$s %2$d/%3$d</string>
+    <string name="bag_preset_active">当前：预设 %1$d</string>
+    <string name="bag_preset_modified">预设 %1$d · 已修改</string>
+    <string name="bag_preset_full">预设已满，可覆盖或删除</string>
+    <string name="bag_update_preset">更新预设 %1$d</string>
+    <string name="bag_switch_title">切换角色？</string>
+    <string name="bag_switch_warning">当前搭配尚未保存，切换后部分表情将被卸下。你可以先取消，保存为预设后再切换。</string>
+    <string name="bag_switch_confirm">继续切换</string>
+    <string name="bag_switch_remember">此账号不再提醒</string>
+    <string name="bag_emote_scope_exclusive">角色专属</string>
+    <string name="bag_emote_scope_available">当前可用（含通用）</string>
+    <string name="bag_slot_help">点表情定位 · 长按拖动换位或卸下</string>
+    <string name="bag_slot_missing">背包中未找到这个表情，请刷新后重试</string>
+    <string name="bag_favorites_only">仅收藏</string>
+    <string name="bag_clear_new">清除新标记（%1$d）</string>
+    <string name="bag_preset_empty_slot">空预设位 %1$d，点击保存当前装扮</string>
+    <string name="bag_preset_slot">预设 %1$d：%2$s，点击查看</string>
+    <string name="atlas_filter_chip_description">%1$s 筛选：%2$s</string>
+    <string name="synthesis_description_upgrade">每 10 个相同稀有度的同品类收集物，可以随机合成 1 个更高一级稀有度的同品类收集物</string>
+    <string name="synthesis_description_same">每 5 个相同稀有度的同品类收集物，可以随机合成 1 个同稀有度的同品类收集物</string>
+    <string name="synthesis_selected_count">每种道具保留 1 个 · 已选 %1$d/%2$d</string>
+    <string name="synthesis_protect_favorites">不用收藏材料</string>
+    <string name="synthesis_protected_removed">已从材料槽移除收藏品</string>
+    <string name="synthesis_protected_shortage">排除收藏后，同组材料不足，已保留原选择</string>
+    <string name="synthesis_picker_protected">已选 %1$d/%2$d · 已排除收藏，每种保留 1 个</string>
+    <string name="synthesis_picker_favorite">收藏 · %1$s</string>
+    <string name="synthesis_reward_description">合成获得：%1$s，%2$s</string>
+    <string name="synthesis_auto_select">一键选择</string>
+    <string name="synthesis_refresh_bag">刷新背包</string>
+    <string name="synthesis_slot_description">合成材料位 %1$d</string>
+    <string name="synthesis_slot_empty">未选择</string>
+    <string name="synthesis_slot_selected">已选 %1$s</string>
+    <string name="synthesis_picker_title">选择合成材料</string>
+    <string name="synthesis_picker_count">已选 %1$d/%2$d · 每种保留 1 个</string>
+    <string name="synthesis_picker_done">完成</string>
+    <string name="synthesis_picker_empty">暂无可用的重复材料</string>
+    <string name="synthesis_picker_add">添加 %1$s</string>
+    <string name="synthesis_picker_rarity_all">全部</string>
+    <string name="synthesis_group_insufficient">同品类、同稀有度的材料不足，已保留原选择</string>
+    <string name="synthesis_auto_select_empty">当前没有足够的重复材料</string>
+</resources>

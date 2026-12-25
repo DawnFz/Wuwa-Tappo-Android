@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_slot_empty">表情位 %1$d，选择可用表情</string>
+    <string name="preview_slot_filled">表情位 %1$d，%2$s。点击定位，长按拖动交换或卸下</string>
+    <string name="preview_emote_fallback">表情 %1$d</string>
+    <string name="preview_remove_target">拖到这里\n卸下表情</string>
+    <string name="preview_remove_action">卸下此表情</string>
+    <string name="preview_swap_action">与表情位 %1$d 交换</string>
+    <string name="preview_preset_selected">当前预设</string>
+    <string name="preview_preset_modified">当前预设，装扮已修改，尚未覆盖保存</string>
+</resources>

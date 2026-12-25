@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bag_new_badge">新</string>
+    <string name="bag_new_item">新获得</string>
+    <string name="card_favorite_action">%1$s：%2$s</string>
+</resources>

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/pickerRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_dialog"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        style="@style/TextAppearance.Wta.SectionTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/synthesis_picker_title" />
+
+    <TextView
+        android:id="@+id/pickerCount"
+        style="@style/TextAppearance.Wta.Caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp" />
+
+    <cn.ogay.wta.core.ui.SegmentedControlView
+        android:id="@+id/pickerTypeToggle"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginTop="10dp" />
+
+    <cn.ogay.wta.core.ui.SegmentedControlView
+        android:id="@+id/pickerRarityToggle"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginTop="6dp" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/pickerList"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1"
+        android:clipToPadding="true"
+        android:fadeScrollbars="false"
+        android:overScrollMode="never"
+        android:paddingHorizontal="6dp"
+        android:paddingBottom="4dp"
+        android:scrollbarSize="2dp"
+        android:scrollbarStyle="insideOverlay"
+        android:scrollbarThumbVertical="@color/wuwa_button_edge"
+        android:scrollbarTrackVertical="@color/wuwa_surface_deep"
+        android:scrollbars="vertical" />
+
+    <TextView
+        android:id="@+id/pickerEmpty"
+        style="@style/TextAppearance.Wta.Caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:text="@string/synthesis_picker_empty"
+        android:visibility="gone" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/pickerDoneButton"
+        style="@style/Widget.Wta.PrimaryButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="8dp"
+        android:text="@string/synthesis_picker_done" />
+</LinearLayout>

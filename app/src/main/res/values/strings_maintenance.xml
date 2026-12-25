@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="maintenance_title">数据维护</string>
+    <string name="maintenance_working">处理中…</string>
+    <string name="maintenance_clear_images">仅清图片缓存</string>
+    <string name="maintenance_clear_note">不影响登录、素材目录或设置。已显示的图片会保留，之后按需重新下载。</string>
+    <string name="maintenance_clear_confirm">清除本机缓存的图片？</string>
+    <string name="maintenance_clear_done">已清除图片缓存</string>
+    <string name="maintenance_clear_failed">未能清除全部图片缓存，请稍后重试</string>
+    <string name="maintenance_refresh_catalog">刷新素材目录</string>
+    <string name="maintenance_refresh_note">重新获取角色、配件和表情目录。刷新失败时保留原目录。</string>
+    <string name="maintenance_refresh_done">素材目录已刷新</string>
+    <string name="maintenance_refresh_error">未刷新目录：%1$s</string>
+    <string name="maintenance_refresh_failed">目录刷新失败，请稍后重试</string>
+    <string name="maintenance_export">导出脱敏诊断</string>
+    <string name="maintenance_export_note">仅保存应用版本、系统 API 级别、悬浮窗权限、目录数量、同步状态和错误类型，不含账号、房号或日志原文。</string>
+    <string name="maintenance_export_done">已保存脱敏诊断</string>
+    <string name="maintenance_export_failed">诊断保存失败，请检查保存位置后重试</string>
+    <string name="maintenance_export_unavailable">无法打开系统文件选择器</string>
+</resources>

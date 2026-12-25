@@ -1,0 +1,445 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/settingsScroll"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="true"
+    android:fillViewport="true"
+    android:overScrollMode="never">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="18dp"
+        android:paddingTop="36dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="28dp">
+
+        <TextView
+            style="@style/TextAppearance.Wta.PageTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_title" />
+
+        <TextView
+            style="@style/TextAppearance.Wta.SectionTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="@string/settings_account_title" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:id="@+id/settingsAccountName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/wuwa_bold"
+                android:textColor="@color/wuwa_text_primary"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsPlayerId"
+                style="@style/TextAppearance.Wta.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" />
+
+            <TextView
+                android:id="@+id/settingsAccountClicks"
+                style="@style/TextAppearance.Wta.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/settingsLogoutButton"
+                style="@style/Widget.Wta.DangerButton"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginTop="10dp"
+                android:text="@string/settings_logout" />
+
+            <TextView
+                style="@style/TextAppearance.Wta.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/settings_logout_note" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/TextAppearance.Wta.SectionTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="@string/touch_title" />
+
+        <include
+            android:id="@+id/settingsTouch"
+            layout="@layout/settings_touch" />
+
+        <TextView
+            style="@style/TextAppearance.Wta.SectionTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="@string/settings_overlay_title" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:paddingStart="14dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="12dp">
+
+            <TextView
+                android:id="@+id/settingsOverlayStatus"
+                style="@style/TextAppearance.Wta.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/settingsOverlayButton"
+                style="@style/Widget.Wta.SecondaryButton"
+                android:layout_width="wrap_content"
+                android:layout_height="42dp"
+                android:layout_marginTop="4dp"
+                android:text="@string/settings_overlay_open" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/TextAppearance.Wta.Body"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/settings_overlay_enable" />
+
+                    <TextView
+                        style="@style/TextAppearance.Wta.Caption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/settings_overlay_enable_note" />
+                </LinearLayout>
+
+                <cn.ogay.wta.core.ui.TappoSwitch
+                    android:id="@+id/settingsPetEnabledSwitch"
+                    android:contentDescription="@string/settings_overlay_enable"
+                    android:saveEnabled="false"
+                    android:layout_width="60dp"
+                    android:layout_height="48dp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/wuwa_surface_deep" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/TextAppearance.Wta.Body"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/settings_overlay_click_through" />
+
+                    <TextView
+                        style="@style/TextAppearance.Wta.Caption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/settings_overlay_click_through_note" />
+                </LinearLayout>
+
+                <cn.ogay.wta.core.ui.TappoSwitch
+                    android:id="@+id/settingsPetClickThroughSwitch"
+                    android:contentDescription="@string/settings_overlay_click_through"
+                    android:saveEnabled="false"
+                    android:layout_width="60dp"
+                    android:layout_height="48dp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/wuwa_surface_deep" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/TextAppearance.Wta.Body"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:labelFor="@+id/settingsPetBootSwitch"
+                    android:text="@string/settings_pet_restore_boot" />
+
+                <cn.ogay.wta.core.ui.TappoSwitch
+                    android:id="@id/settingsPetBootSwitch"
+                    android:layout_width="60dp"
+                    android:layout_height="48dp"
+                    android:saveEnabled="false" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/settingsPetSizeLabel"
+                style="@style/TextAppearance.Wta.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:labelFor="@+id/settingsPetSizeSlider"
+                android:text="@string/settings_pet_size_label" />
+
+            <SeekBar
+                android:id="@id/settingsPetSizeSlider"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:paddingHorizontal="6dp"
+                android:progressBackgroundTint="@color/wuwa_surface_deep"
+                android:progressTint="@color/wuwa_button_edge"
+                android:saveEnabled="false"
+                android:thumbTint="@color/wuwa_switch_on" />
+
+            <TextView
+                android:id="@+id/settingsPetOpacityLabel"
+                style="@style/TextAppearance.Wta.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:labelFor="@+id/settingsPetOpacitySlider"
+                android:text="@string/settings_pet_opacity_label" />
+
+            <SeekBar
+                android:id="@id/settingsPetOpacitySlider"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:paddingHorizontal="6dp"
+                android:progressBackgroundTint="@color/wuwa_surface_deep"
+                android:progressTint="@color/wuwa_button_edge"
+                android:saveEnabled="false"
+                android:thumbTint="@color/wuwa_switch_on" />
+
+            <TextView
+                android:id="@+id/settingsPetTapLabel"
+                style="@style/TextAppearance.Wta.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:labelFor="@+id/settingsPetTapSlider"
+                android:text="@string/settings_pet_tap_label" />
+
+            <SeekBar
+                android:id="@id/settingsPetTapSlider"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:paddingHorizontal="6dp"
+                android:progressBackgroundTint="@color/wuwa_surface_deep"
+                android:progressTint="@color/wuwa_button_edge"
+                android:saveEnabled="false"
+                android:thumbTint="@color/wuwa_switch_on" />
+
+            <TextView
+                style="@style/TextAppearance.Wta.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                android:text="@string/settings_pet_tap_note" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/settingsPetResetPositionButton"
+                style="@style/Widget.Wta.SecondaryButton"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="6dp"
+                android:text="@string/settings_overlay_reset_position" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/settingsPetVisibilityButton"
+                style="@style/Widget.Wta.PrimaryButton"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginVertical="8dp"
+                android:text="@string/pet_hide_all" />
+
+            <TextView
+                style="@style/TextAppearance.Wta.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                android:text="@string/settings_overlay_note" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/TextAppearance.Wta.SectionTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="@string/settings_pet_outfit_title" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <cn.ogay.wta.core.ui.SegmentedControlView
+                android:id="@+id/settingsPetOutfitMode"
+                android:layout_width="match_parent"
+                android:layout_height="44dp" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/settingsPetRandomOutfitButton"
+                style="@style/Widget.Wta.PrimaryButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginVertical="10dp"
+                android:text="@string/settings_pet_outfit_now" />
+
+            <TextView
+                style="@style/TextAppearance.Wta.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                android:text="@string/settings_overlay_random_outfit_note" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/TextAppearance.Wta.Body"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:labelFor="@+id/settingsPetRotateSwitch"
+                    android:text="@string/settings_pet_rotate_local" />
+
+                <cn.ogay.wta.core.ui.TappoSwitch
+                    android:id="@id/settingsPetRotateSwitch"
+                    android:layout_width="60dp"
+                    android:layout_height="48dp"
+                    android:saveEnabled="false" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/TextAppearance.Wta.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                android:text="@string/settings_pet_rotate_note" />
+        </LinearLayout>
+
+        <include
+            android:id="@+id/settingsMaintenance"
+            layout="@layout/settings_maintenance" />
+
+        <TextView
+            style="@style/TextAppearance.Wta.SectionTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="@string/settings_about_title" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:id="@+id/settingsVersionText"
+                style="@style/TextAppearance.Wta.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <TextView
+                android:id="@+id/settingsDisclaimerText"
+                style="@style/TextAppearance.Wta.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/settings_disclaimer" />
+
+            <TextView
+                android:id="@+id/settingsPrivacyNote"
+                style="@style/TextAppearance.Wta.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/settings_privacy_note" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:fontFamily="@font/wuwa_bold"
+                android:text="@string/settings_open_source_title"
+                android:textColor="@color/wuwa_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                style="@style/TextAppearance.Wta.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/settings_open_source_body" />
+
+            <TextView
+                android:id="@+id/settingsRepositoryLink"
+                style="@style/TextAppearance.Wta.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:autoLink="web"
+                android:linksClickable="true"
+                android:text="@string/settings_repository" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

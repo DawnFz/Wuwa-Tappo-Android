@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mainRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="22dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="22dp"
+        android:paddingBottom="10dp">
+
+        <ImageView
+            android:id="@+id/logoImage"
+            android:layout_width="92dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/app_name"
+            android:scaleType="fitStart"
+            android:src="@drawable/ic_wuwa_logo" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/initBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_error_banner"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="8dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/initErrorText"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="@color/wuwa_danger"
+            android:textSize="12sp" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/initRetryButton"
+            style="@style/Widget.Wta.SmallTextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/action_retry" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/paperPanel"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="8dp"
+        android:layout_weight="1"
+        android:clipToOutline="true">
+
+        <include
+            android:id="@+id/bagPage"
+            layout="@layout/page_bag"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <include
+            android:id="@+id/atlasPage"
+            layout="@layout/page_atlas"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/synthesisPage"
+            layout="@layout/page_synthesis"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/onlinePage"
+            layout="@layout/page_online"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/settingsPage"
+            layout="@layout/page_settings"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/appNotice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="10dp"
+            android:layout_marginBottom="8dp"
+            android:accessibilityLiveRegion="polite"
+            android:background="@drawable/bg_notice"
+            android:clickable="true"
+            android:elevation="6dp"
+            android:focusable="false"
+            android:fontFamily="@font/wuwa_bold"
+            android:gravity="center"
+            android:maxLines="3"
+            android:paddingStart="16dp"
+            android:paddingTop="11dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="12dp"
+            android:textColor="@color/wuwa_text_primary"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/bottomNav"
+        android:baselineAligned="false"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="9dp">
+
+        <TextView
+            android:id="@+id/navBag"
+            style="@style/Widget.Wta.NavItem"
+            android:text="@string/nav_bag" />
+
+        <TextView
+            android:id="@+id/navAtlas"
+            style="@style/Widget.Wta.NavItem"
+            android:text="@string/nav_atlas" />
+
+        <TextView
+            android:id="@+id/navSynthesis"
+            style="@style/Widget.Wta.NavItem"
+            android:text="@string/nav_synthesis" />
+
+        <TextView
+            android:id="@+id/navOnline"
+            style="@style/Widget.Wta.NavItem"
+            android:text="@string/nav_online" />
+
+        <TextView
+            android:id="@+id/navSettings"
+            style="@style/Widget.Wta.NavItem"
+            android:text="@string/nav_settings" />
+    </LinearLayout>
+</LinearLayout>

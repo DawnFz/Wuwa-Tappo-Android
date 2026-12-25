@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/synthesisScroll"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="true"
+    android:fillViewport="true"
+    android:overScrollMode="never">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="18dp"
+        android:paddingTop="36dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="24dp">
+
+        <cn.ogay.wta.core.ui.SegmentedControlView
+            android:id="@+id/synthesisModeToggle"
+            android:layout_width="match_parent"
+            android:layout_height="44dp" />
+
+        <FrameLayout
+            android:id="@+id/synthesisStage"
+            android:accessibilityLiveRegion="polite"
+            android:layout_width="176dp"
+            android:layout_height="176dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="2dp">
+
+            <ImageView
+                android:id="@+id/synthesisStageRing"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter" />
+
+            <FrameLayout
+                android:id="@+id/synthesisReward"
+                android:layout_width="115dp"
+                android:layout_height="115dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/synthesisResultFrame"
+                    android:importantForAccessibility="no"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitXY" />
+
+                <ImageView
+                    android:id="@+id/synthesisResultTile"
+                    android:importantForAccessibility="no"
+                    android:layout_width="101dp"
+                    android:layout_height="101dp"
+                    android:layout_gravity="center"
+                    android:scaleType="fitXY" />
+
+                <ImageView
+                    android:id="@+id/synthesisResultImage"
+                    android:importantForAccessibility="no"
+                    android:layout_width="101dp"
+                    android:layout_height="101dp"
+                    android:layout_gravity="center"
+                    android:scaleType="fitCenter" />
+            </FrameLayout>
+
+            <cn.ogay.wta.feature.synthesis.SynthesisRevealView
+                android:id="@+id/synthesisReveal"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:visibility="invisible" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/synthesisSlotRow1"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="horizontal" />
+
+        <LinearLayout
+            android:id="@+id/synthesisSlotRow2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="horizontal" />
+
+        <TextView
+            android:id="@+id/synthesisDescription"
+            style="@style/TextAppearance.Wta.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
+            android:lineSpacingExtra="2dp" />
+
+        <TextView
+            android:id="@+id/synthesisSelectedText"
+            style="@style/TextAppearance.Wta.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center" />
+
+        <LinearLayout
+            android:id="@+id/synthesisProtectionRow"
+            android:importantForAccessibility="no"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/TextAppearance.Wta.Caption"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:importantForAccessibility="no"
+                android:text="@string/synthesis_protect_favorites"
+                android:textColor="@color/wuwa_text_primary" />
+
+            <cn.ogay.wta.core.ui.TappoSwitch
+                android:id="@+id/synthesisProtectFavorites"
+                android:layout_width="56dp"
+                android:layout_height="48dp"
+                android:contentDescription="@string/synthesis_protect_favorites"
+                android:saveEnabled="false" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/synthesisBagError"
+            style="@style/TextAppearance.Wta.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:textColor="@color/wuwa_danger"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/synthesisAutoSelectButton"
+                style="@style/Widget.Wta.SecondaryButton"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:text="@string/synthesis_auto_select" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/synthesisStartButton"
+                style="@style/Widget.Wta.PrimaryButton"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="@string/synthesis_start" />
+        </LinearLayout>
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/synthesisRefreshButton"
+            style="@style/Widget.Wta.SecondaryButton"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:text="@string/synthesis_refresh_bag" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="22dp"
+            android:background="@color/wuwa_surface_deep" />
+
+        <TextView
+            style="@style/TextAppearance.Wta.SectionTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/synthesis_redeem_title" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/redeemCodeInput"
+                style="@style/Widget.Wta.Input"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="@string/synthesis_redeem_hint"
+                android:imeOptions="actionDone"
+                android:importantForAutofill="no"
+                android:inputType="text"
+                android:maxLines="1" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/redeemButton"
+                style="@style/Widget.Wta.PrimaryButton"
+                android:layout_width="90dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="8dp"
+                android:text="@string/synthesis_redeem_button" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/TextAppearance.Wta.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/synthesis_redeem_note" />
+    </LinearLayout>
+</ScrollView>

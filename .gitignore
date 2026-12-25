@@ -1,0 +1,41 @@
+# Local-only reference material, captures and logs (never part of the repo)
+/reference/
+/screenshots/
+*.log
+
+# Android / Gradle
+.gradle/
+.kotlin/
+/local.properties
+build/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.iml
+.idea/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Local dev credentials and signing material (never commit)
+docs/LOCAL_DEV_TOKEN.md
+*.jks
+*.keystore
+keystore.properties
+*.pem
+*.p12
+*.pfx
+*.key
+*.pk8
+*.idsig
+.env
+.env.*
+signing.properties
+google-services.json
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/

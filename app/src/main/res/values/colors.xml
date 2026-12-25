@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Wuwa Tappo palette -->
+    <color name="wuwa_accent">#F0CEA9</color>
+    <color name="wuwa_button">#FED291</color>
+    <color name="wuwa_button_edge">#E7B77C</color>
+    <color name="wuwa_danger">#C25B4A</color>
+    <color name="wuwa_online">#5BA85B</color>
+    <color name="wuwa_paper">#FFF4DE</color>
+    <color name="wuwa_rail">#995E3F</color>
+    <color name="wuwa_surface">#FBEDD5</color>
+    <color name="wuwa_surface_deep">#F4E1C8</color>
+    <color name="wuwa_switch_knob">#FFF3DD</color>
+    <color name="wuwa_switch_on">#C88865</color>
+    <color name="wuwa_text_hint">#B5A093</color>
+    <color name="wuwa_text_primary">#8E5E43</color>
+    <color name="wuwa_text_secondary">#8E7B6A</color>
+
+    <color name="error_container">#F7DDDA</color>
+    <color name="rarity_common">#F4E1C8</color>
+    <color name="rarity_uncommon">#BFDDAE</color>
+    <color name="rarity_rare">#B8D1F2</color>
+    <color name="rarity_epic">#E3C8F2</color>
+    <color name="rarity_unknown">#E8DDD2</color>
+</resources>

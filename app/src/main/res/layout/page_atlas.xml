@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.recyclerview.widget.RecyclerView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/atlasRecycler"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="true"
+    android:overScrollMode="never"
+    android:paddingStart="13dp"
+    android:paddingTop="36dp"
+    android:paddingEnd="13dp"
+    android:paddingBottom="24dp"
+    android:scrollbars="none" />

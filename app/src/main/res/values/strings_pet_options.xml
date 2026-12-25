@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_account_clicks">累计点击：%1$s　可用：%2$s</string>
+    <string name="settings_pet_restore_boot">开机恢复已启用的桌宠</string>
+    <string name="settings_pet_size_label">桌宠大小</string>
+    <string name="settings_pet_opacity_label">不透明度</string>
+    <string name="settings_pet_tap_label">全局触摸时随机发表情</string>
+    <string name="settings_pet_save_failed">未能保存桌宠设置，请稍后重试</string>
+    <string name="settings_pet_tap_emote">全局触摸时随机发表情：%1$d%%</string>
+    <string name="settings_pet_tap_note">0% 关闭。计数生效时，每次识别到的触摸都可能触发；否则仅点自己的桌宠时触发。只抽取已装备表情，在房间内每秒最多自动发送一次。</string>
+    <string name="settings_pet_outfit_title">随机换装</string>
+    <string name="settings_pet_outfit_full">整套</string>
+    <string name="settings_pet_outfit_character">只换角色</string>
+    <string name="settings_pet_outfit_part">只换配件</string>
+    <string name="settings_pet_outfit_now">立即换装并同步账号</string>
+    <string name="settings_pet_rotate_local">每 30 分钟本机轮换</string>
+    <string name="settings_pet_rotate_note">按上方选择轮换自己的桌宠，不改账号或房间外观。需已读取本账号背包，仅显示兼容的已装备表情。锁屏、暂隐或关闭时还原，恢复显示后重新计时。</string>
+    <string name="pet_show_all">恢复全部桌宠</string>
+    <string name="pet_hide_all">暂隐全部桌宠</string>
+</resources>

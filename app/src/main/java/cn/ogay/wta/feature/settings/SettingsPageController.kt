@@ -1,0 +1,282 @@
+package cn.ogay.wta.feature.settings
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.Settings
+import android.widget.CompoundButton
+import android.widget.SeekBar
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.net.toUri
+import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import cn.ogay.wta.R
+import cn.ogay.wta.app.AppContainer
+import cn.ogay.wta.app.MainViewModel
+import cn.ogay.wta.core.model.OutfitMode
+import cn.ogay.wta.core.model.PetOverlayConfig
+import cn.ogay.wta.core.model.UserProfile
+import cn.ogay.wta.databinding.PageSettingsBinding
+import cn.ogay.wta.feature.common.observeVisiblePage
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import java.io.IOException
+import kotlin.math.roundToInt
+
+/**
+ * Settings page: account/session, overlay permission and desktop-pet controls.
+ * App-scoped window owners keep the UI independent of the current Activity.
+ */
+class SettingsPageController(
+    private val activity: AppCompatActivity,
+    private val binding: PageSettingsBinding,
+    private val viewModel: MainViewModel,
+    container: AppContainer,
+    visible: Flow<Boolean>,
+) {
+    private val overlayStore = container.petOverlayStore
+    private val windows = container.petWindows
+    private var outfitMode = OutfitMode.FULL
+    private val size = PercentControl(
+        binding.settingsPetSizeSlider, binding.settingsPetSizeLabel,
+        PetOverlayConfig.MIN_SIZE_PERCENT..PetOverlayConfig.MAX_SIZE_PERCENT,
+        { activity.getString(R.string.settings_overlay_size, it) }, overlayStore::setSizePercent,
+    )
+    private val opacity = PercentControl(
+        binding.settingsPetOpacitySlider, binding.settingsPetOpacityLabel,
+        PetOverlayConfig.MIN_OPACITY_PERCENT..PetOverlayConfig.MAX_OPACITY_PERCENT,
+        ::opacityLabel, overlayStore::setOpacityPercent,
+    )
+    private val tap = PercentControl(
+        binding.settingsPetTapSlider, binding.settingsPetTapLabel, 0..100,
+        { activity.getString(R.string.settings_pet_tap_emote, it) },
+    ) { percent -> overlayStore.update { it.copy(tapEmotePercent = percent) } }
+    private var persisted = PetOverlayConfig()
+    private var pendingEnable = false
+    private val overlays = container.overlays
+    private val touch = TouchSettings(activity, binding, container, visible, viewModel::postMessage)
+
+    init {
+        binding.settingsLogoutButton.setOnClickListener { viewModel.logout() }
+        binding.settingsOverlayButton.setOnClickListener { openOverlaySettings() }
+        binding.settingsVersionText.text = activity.getString(
+            R.string.settings_version,
+            activity.installedVersionName(),
+        )
+        MaintenanceController(activity, binding.settingsMaintenance, container, viewModel)
+        bindPetControls()
+        observe(visible)
+    }
+
+    fun onResume() {
+        touch.restore()
+        if (binding.root.isVisible) refreshOverlayStatus()
+        if (pendingEnable) {
+            pendingEnable = false
+            if (Settings.canDrawOverlays(activity)) {
+                startOverlay()
+            } else {
+                viewModel.postMessage(activity.getString(R.string.settings_overlay_permission_needed))
+            }
+        }
+    }
+
+    private fun refreshOverlayStatus() {
+        binding.settingsOverlayStatus.setText(
+            if (Settings.canDrawOverlays(activity)) {
+                R.string.settings_overlay_status_granted
+            } else {
+                R.string.settings_overlay_status_missing
+            },
+        )
+    }
+
+    private fun bindPetControls() {
+        binding.settingsPetEnabledSwitch.setOnClickListener { changeEnabled(binding.settingsPetEnabledSwitch.isChecked) }
+        bindSwitch(binding.settingsPetClickThroughSwitch) { copy(clickThrough = it) }
+        bindSwitch(binding.settingsPetBootSwitch) { copy(restoreOnBoot = it) }
+        bindSwitch(binding.settingsPetRotateSwitch) { copy(rotateLocally = it) }
+        binding.settingsPetVisibilityButton.setOnClickListener { windows.setHidden(!windows.hidden.value) }
+        binding.settingsPetOutfitMode.setItems(
+            listOf(R.string.settings_pet_outfit_full, R.string.settings_pet_outfit_character, R.string.settings_pet_outfit_part)
+                .map { activity.getString(it) },
+        ) { position ->
+            val mode = OutfitMode.entries[position]
+            outfitMode = mode
+            saveConfig { overlayStore.update { it.copy(outfitMode = mode) } }
+        }
+        binding.settingsPetResetPositionButton.setOnClickListener {
+            saveConfig { overlayStore.resetPosition() }
+        }
+        // Do not submit a default mode while the first stored selection is still loading.
+        binding.settingsPetRandomOutfitButton.isEnabled = false
+        binding.settingsPetRandomOutfitButton.setOnClickListener {
+            viewModel.randomizeOutfit(outfitMode)
+        }
+    }
+
+    /** Updating the switch from a stored value must not persist another write. */
+    private fun bindSwitch(button: CompoundButton, update: PetOverlayConfig.(Boolean) -> PetOverlayConfig) {
+        button.setOnClickListener {
+            val checked = button.isChecked
+            saveConfig { overlayStore.update { it.update(checked) } }
+        }
+    }
+
+    /** Keep the last committed controls on disk failures, without exposing storage paths. */
+    private fun saveConfig(block: suspend () -> Unit) {
+        activity.lifecycleScope.launch {
+            try {
+                block()
+            } catch (_: IOException) {
+                renderConfig(persisted)
+                viewModel.postMessage(activity.getString(R.string.settings_pet_save_failed))
+            }
+        }
+    }
+
+    private fun changeEnabled(enabled: Boolean) {
+        if (!enabled) {
+            pendingEnable = false
+            saveConfig {
+                overlayStore.setEnabled(false)
+                overlays.stopSelf()
+            }
+            return
+        }
+        if (!Settings.canDrawOverlays(activity)) {
+            pendingEnable = true
+            binding.settingsPetEnabledSwitch.isChecked = false
+            openOverlaySettings()
+            return
+        }
+        startOverlay()
+    }
+
+    private fun startOverlay() {
+        saveConfig {
+            overlayStore.setEnabled(true)
+            if (!overlays.showSelf()) {
+                overlayStore.setEnabled(false)
+                viewModel.postMessage(activity.getString(R.string.settings_overlay_start_failed))
+            }
+        }
+    }
+
+    /** Register result launchers at creation, but collect display state only while selected. */
+    private fun observe(visible: Flow<Boolean>) {
+        activity.observeVisiblePage(visible) {
+            refreshOverlayStatus()
+            coroutineScope {
+                launch {
+                    viewModel.profile.collect(::renderProfile)
+                }
+                launch {
+                    overlayStore.config.collect(::renderConfig)
+                }
+                launch {
+                    windows.hidden.collect { hidden ->
+                        binding.settingsPetVisibilityButton.setText(if (hidden) R.string.pet_show_all else R.string.pet_hide_all)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun renderProfile(profile: UserProfile?) {
+        if (profile == null) {
+            binding.settingsAccountName.setText(R.string.settings_account_loading)
+            binding.settingsPlayerId.text = ""
+            return
+        }
+        binding.settingsAccountName.text = profile.displayName
+        binding.settingsPlayerId.text = if (profile.playerId.isNotBlank()) {
+            activity.getString(R.string.settings_player_id, profile.playerId)
+        } else {
+            ""
+        }
+    }
+
+    /** Preview only the limited self window; the thumb and member pets retain the requested value. */
+    private fun opacityLabel(percent: Int): String {
+        val effective = (overlays.selfOpacity(persisted.copy(opacityPercent = percent)) * 100).roundToInt()
+        return if (effective < percent) {
+            activity.getString(R.string.settings_overlay_opacity_limited, percent, effective)
+        } else {
+            activity.getString(R.string.settings_overlay_opacity, percent)
+        }
+    }
+
+    private fun renderConfig(config: PetOverlayConfig) {
+        persisted = config
+        binding.settingsPetEnabledSwitch.isChecked = config.enabled
+        binding.settingsPetClickThroughSwitch.isChecked = config.clickThrough
+        binding.settingsPetBootSwitch.isChecked = config.restoreOnBoot
+        binding.settingsPetRotateSwitch.isChecked = config.rotateLocally
+        outfitMode = config.outfitMode
+        binding.settingsPetOutfitMode.select(outfitMode.ordinal)
+        binding.settingsPetRandomOutfitButton.isEnabled = true
+        size.render(config.sizePercent)
+        opacity.render(config.opacityPercent)
+        tap.render(config.tapEmotePercent)
+        binding.settingsPetClickThroughSwitch.isEnabled = config.enabled
+    }
+
+    private fun openOverlaySettings() {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            "package:${activity.packageName}".toUri(),
+        )
+        try {
+            activity.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            viewModel.postMessage(activity.getString(R.string.settings_overlay_unavailable))
+        }
+    }
+
+    /** Show one-percent steps live, but write a single DataStore edit per completed drag. */
+    private inner class PercentControl(
+        private val slider: SeekBar,
+        private val label: TextView,
+        range: IntRange,
+        private val format: (Int) -> String,
+        private val save: suspend (Int) -> Unit,
+    ) : SeekBar.OnSeekBarChangeListener {
+        private var tracking = false
+
+        init {
+            slider.max = range.last
+            slider.min = range.first
+            slider.keyProgressIncrement = 1
+            slider.setOnSeekBarChangeListener(this)
+        }
+
+        /** A simultaneous setting update must not drag the thumb away from the finger. */
+        fun render(percent: Int) {
+            if (tracking) return
+            slider.progress = percent
+            label.text = format(percent)
+        }
+
+        override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+            if (!fromUser) return
+            label.text = format(progress)
+            if (!tracking) commit(progress)
+        }
+
+        override fun onStartTrackingTouch(bar: SeekBar) {
+            tracking = true
+        }
+
+        override fun onStopTrackingTouch(bar: SeekBar) {
+            tracking = false
+            commit(bar.progress)
+        }
+
+        /** Keyboard and accessibility updates do not have a stop-tracking callback. */
+        private fun commit(percent: Int) {
+            saveConfig { save(percent) }
+        }
+    }
+}

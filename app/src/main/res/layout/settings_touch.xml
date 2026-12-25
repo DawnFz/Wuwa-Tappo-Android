@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="8dp"
+    android:background="@drawable/bg_card"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <TextView
+        android:id="@+id/touchStatus"
+        style="@style/TextAppearance.Wta.Body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/touch_off" />
+
+    <TextView
+        android:id="@+id/touchDetails"
+        style="@style/TextAppearance.Wta.Caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="@string/touch_description" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/touchWindow"
+        style="@style/Widget.Wta.SecondaryButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="10dp"
+        android:text="@string/touch_window" />
+
+    <LinearLayout
+        android:id="@+id/touchChoices"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/touchShizuku"
+            style="@style/Widget.Wta.SecondaryButton"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="1"
+            android:text="@string/touch_shizuku" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/touchRoot"
+            style="@style/Widget.Wta.SecondaryButton"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="5dp"
+            android:layout_weight="1"
+            android:text="@string/touch_root" />
+    </LinearLayout>
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/touchStop"
+        style="@style/Widget.Wta.DangerButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="10dp"
+        android:text="@string/touch_stop"
+        android:visibility="gone" />
+</LinearLayout>

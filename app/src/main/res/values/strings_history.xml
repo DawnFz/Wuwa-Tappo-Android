@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_opt_in">在本机记录最近房号</string>
+    <string name="history_hint">仅限当前账号，最多 10 个，可置顶 3 个。点房号只回填，不会自动加入。关闭记录不会删除已有房号。</string>
+    <string name="history_fill">填入房号 %1$s</string>
+    <string name="history_pin">置顶</string>
+    <string name="history_unpin">取消置顶</string>
+    <string name="history_pin_description">%1$s房号 %2$s</string>
+    <string name="history_clear">清空记录</string>
+    <string name="history_clear_title">清空本机房号记录？</string>
+    <string name="history_clear_note">会删除当前账号的所有房号和置顶，不影响其他账号。</string>
+    <string name="history_limit">最多置顶 3 个房号，请先取消一个置顶</string>
+    <string name="history_failed">房号记录未更新，请重试</string>
+</resources>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="touch_title">全局触摸计数</string>
+    <string name="touch_shizuku" translatable="false">Shizuku</string>
+    <string name="touch_root" translatable="false">ROOT</string>
+    <string name="touch_window">悬浮窗计数（免 ROOT，实验性）</string>
+    <string name="touch_description">悬浮窗模式无需高权限，部分场景可能漏计。Shizuku 和 ROOT 可直接识别触屏按下。锁屏暂停，解锁后继续。</string>
+    <string name="touch_confirm_title">使用 %1$s 计数？</string>
+    <string name="touch_window_explanation">利用系统发给桌宠的窗口内外按下事件，无需 ROOT、Shizuku 或无障碍。请先显示自己的桌宠并关闭点击穿透。暂隐、穿透时暂停，部分应用、系统界面和游戏可能漏计。</string>
+    <string name="touch_root_explanation">本应用直接请求本机 su，在独立进程中识别触屏按下，不需要 Shizuku 或 ADB。请在 KernelSU 等管理器中授权本应用。重启后仍会核验授权，管理器可能再次询问。</string>
+    <string name="touch_shizuku_explanation">将请求 Shizuku 授权，在独立进程中识别触屏按下。需保持 Shizuku 可用，授权失败不会改用 ROOT。</string>
+    <string name="touch_confirm_body">%1$s\n\n在其他应用中也会计数，不保存或上传坐标、按键或应用信息。桌宠会挥手；若开启随机表情，所在房间也能收到表情。\n\n本机按账号保留待确认次数，约每 30 秒向官方服务器同步累计数。锁屏暂停，系统清理后台可能中断计数。成功后记住选择，下次打开应用时尝试恢复。停用会停止上报并取消自动恢复，待确认次数留到下次开启。</string>
+    <string name="touch_confirm">确认并开启</string>
+    <string name="touch_off">未开启</string>
+    <string name="touch_starting">%1$s · 正在核验授权并启动读取器…</string>
+    <string name="touch_root_starting">%1$s · 正在核验本机 su 授权…</string>
+    <string name="touch_paused">%1$s · 锁屏暂停</string>
+    <string name="touch_window_waiting">%1$s · 已暂停，请显示自己的桌宠并关闭穿透</string>
+    <string name="touch_window_note">仅统计系统发给桌宠的按下事件，部分场景可能漏计。</string>
+    <string name="touch_active">%1$s · 正在计数，约每 30 秒同步</string>
+    <string name="touch_offline">%1$s · 本机计数中，等待服务器连接</string>
+    <string name="touch_sync_paused">%1$s · 本机计数中，同步已暂停</string>
+    <string name="touch_sync_issue">上次同步：%1$s</string>
+    <string name="touch_resume_sync">待确认次数已保留。稍后停止并重新开启计数，可恢复同步。</string>
+    <string name="touch_pending">含本机待确认 %1$d 次</string>
+    <string name="touch_next">重新开启后继续同步</string>
+    <string name="touch_uncertain">上次同步未确认，待新触摸或账号数据更新后核对</string>
+    <string name="touch_saved">%1$s · 计数已停止，已记住选择</string>
+    <string name="touch_stop">停止计数并取消自动恢复</string>
+    <string name="touch_need_profile">请先等待账号点击数加载完成</string>
+</resources>

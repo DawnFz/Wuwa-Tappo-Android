@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        style="@style/TextAppearance.Wta.SectionTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:text="@string/maintenance_title" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_card"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/clearImagesButton"
+            style="@style/Widget.Wta.SecondaryButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/maintenance_clear_images" />
+
+        <TextView
+            style="@style/TextAppearance.Wta.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/maintenance_clear_note" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/refreshCatalogButton"
+            style="@style/Widget.Wta.SecondaryButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/maintenance_refresh_catalog" />
+
+        <TextView
+            style="@style/TextAppearance.Wta.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/maintenance_refresh_note" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/exportDiagnosticsButton"
+            style="@style/Widget.Wta.SecondaryButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/maintenance_export" />
+
+        <TextView
+            style="@style/TextAppearance.Wta.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/maintenance_export_note" />
+    </LinearLayout>
+</LinearLayout>

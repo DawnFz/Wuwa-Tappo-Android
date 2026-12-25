@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="room_copy_number">复制房号</string>
+    <string name="room_copied">已复制房间号</string>
+    <string name="room_copy_failed">复制失败，可长按房间号手动复制</string>
+    <string name="room_public_unknown">公开状态尚未同步</string>
+    <string name="room_members_reference">%1$s · PC 参考上限 %2$d 人</string>
+    <string name="room_kick_member">移出成员</string>
+    <string name="room_transfer_owner">转让房主</string>
+    <string name="room_member_action_description">%1$s：%2$s</string>
+    <string name="room_kick_confirmation">确定将「%1$s」（UID %2$d）移出房间 %3$s 吗？</string>
+    <string name="room_transfer_confirmation">确定将房间 %3$s 的房主转让给「%1$s」（UID %2$d）吗？转让后你将失去管理权限。</string>
+    <string name="room_kick_done">已移出成员</string>
+    <string name="room_transfer_done">已转让房主</string>
+    <string name="room_management_uncertain">操作结果未确认，请核对同步后的成员名单</string>
+</resources>
