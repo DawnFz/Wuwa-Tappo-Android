@@ -44,7 +44,7 @@ class PetOverlayStoreTest {
             it[stringPreferencesKey("outfit_mode")] = "unexpected"
         }
         val before = overlay.config.first()
-        assertTrue(before.enabled && before.clickThrough && before.restoreOnBoot)
+        assertTrue(before.enabled && before.clickThrough && before.restoreOnBoot && before.burnInShift)
         assertEquals(OutfitMode.FULL, before.outfitMode)
         assertFalse(before.rotateLocally)
         assertEquals(0, before.tapEmotePercent)
@@ -53,7 +53,7 @@ class PetOverlayStoreTest {
         assertEquals(.5f, before.yFraction, 0f)
         assertEquals(1f, before.landscapeXFraction, 0f)
         assertEquals(1f, before.landscapeYFraction, 0f)
-        val after = before.copy(restoreOnBoot = false, tapEmotePercent = 31, outfitMode = OutfitMode.ACCESSORY,
+        val after = before.copy(restoreOnBoot = false, burnInShift = false, tapEmotePercent = 31, outfitMode = OutfitMode.ACCESSORY,
             rotateLocally = true, sizePercent = 117)
         overlay.update { after }
         assertEquals(after, PetOverlayStore(store).config.first())

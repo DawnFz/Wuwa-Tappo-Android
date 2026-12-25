@@ -66,7 +66,7 @@ app/src/main/java/cn/ogay/wta/
 
 - `overlay/PetOverlays` 管理两组窗口：`PetOverlay`（自己）和 `RoomPetOverlay`（房间成员），均使用 `WindowManager` + `TYPE_APPLICATION_OVERLAY`，没有 `Service`、前台服务或通知，进程结束即释放。`PetOverlayBootReceiver` 在用户启用“开机恢复”且已授予悬浮窗权限时尝试恢复自桌宠。
 - 锁屏或息屏时隐藏窗口并暂停计数与新上报，解锁后恢复；权限丢失即关闭对应窗口。`MainActivity.onResume` 会补启已启用的窗口。
-- 自己桌宠的配置（`PetOverlayStore`）包含开关、点击穿透、大小、不透明度、横竖屏位置、随机表情概率、随机换装模式、轮换偏好与开机恢复；尺寸与位置由 `PetOverlayGeometry` 按安全区和方向归一化计算。
+- 自己桌宠的配置（`PetOverlayStore`）包含开关、点击穿透、防烧屏微移（默认开启，同样作用于成员桌宠）、大小、不透明度、横竖屏位置、随机表情概率、随机换装模式、轮换偏好与开机恢复；尺寸与位置由 `PetOverlayGeometry` 按安全区和方向归一化计算，微移轨迹与平滑过渡由 `BurnInShift` / `WindowGlide` 管理且不改写保存位置。
 - 点击穿透采用单窗方案且仅作用于自己的桌宠：开启穿透时桌宠与表情气泡共窗，避免显隐气泡时改变整个窗口透明度；实际窗口 alpha 受系统 `InputManager.maximumObscuringOpacityForTouch`（缺失时回退 `0.8f`）限制，但不覆盖用户保存的不透明度。非穿透时表情气泡使用独立窗口。
 - 成员桌宠始终可触摸、可拖动，受“仅显示自己”和逐成员显示开关控制；位置按方向与 `uid` 持久化，退房时清理。
 
@@ -83,7 +83,7 @@ app/src/main/java/cn/ogay/wta/
 | --- | --- |
 | DataStore `wta_session` | 当前/缓存 Token、玩家 ID、昵称、过期时间、会话版本、记住的触摸账号与方式 |
 | DataStore `wta_app_settings` | 应用通用偏好：后台卡片隐藏 |
-| DataStore `wta_pet_overlay` | 自桌宠开关、大小、不透明度、穿透、位置、表情概率、随机换装/轮换偏好 |
+| DataStore `wta_pet_overlay` | 自桌宠开关、大小、不透明度、穿透、防烧屏微移、位置、表情概率、随机换装/轮换偏好 |
 | DataStore `wta_room_overlay` | 房间“仅显示自己”、隐藏成员 uid、按方向和 uid 保存的成员窗口位置 |
 | DataStore `wta_room_history` | 按账号保存的最近房号与置顶项（默认关闭记录） |
 | DataStore `wta_bag_notices` | 按账号保存的已见物品、未读提示与换角提醒选择 |

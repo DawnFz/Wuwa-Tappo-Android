@@ -27,6 +27,8 @@ internal class RoomPetOverlay(context: Context, container: AppContainer, onClose
     private var currentIndex: CatalogIndex? = null
     private val windows = LinkedHashMap<Int, MemberWindow>()
     private val layout = MemberLayoutCache()
+    private val burnIn = BurnInTicker(scope, onStep = ::stepBurnIn)
+    private var burnInStep = 0
     private var bubbleOffsetIndex = 0
     private var overlayConfig: RoomOverlayConfig? = null
     private var petOverlayConfig = PetOverlayConfig()
@@ -35,7 +37,13 @@ internal class RoomPetOverlay(context: Context, container: AppContainer, onClose
     /** Repack when the display configuration changes, not when an Activity rotates. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         if (stopping) return
-        windows.values.forEach { it.drag = null }
+        burnIn.setActive(false)
+        burnInStep = 0
+        windows.values.forEach {
+            it.glide.cancel()
+            it.drag = null
+            it.baseStep = 0
+        }
         removeBubbles()
         updateVisibility()
     }
@@ -128,6 +136,7 @@ internal class RoomPetOverlay(context: Context, container: AppContainer, onClose
             if (stopping) return
         }
         if (!overlayAllowed || container.petWindows.hidden.value || !Settings.canDrawOverlays(this)) {
+            burnIn.setActive(false)
             for (window in windows.values) {
                 if (window.attached || window.failed) detachMemberWindow(window)
                 if (stopping) return
@@ -141,6 +150,16 @@ internal class RoomPetOverlay(context: Context, container: AppContainer, onClose
         if (stopping) return
         val previous = petOverlayConfig
         petOverlayConfig = config.sanitized()
+        if (previous.burnInShift != petOverlayConfig.burnInShift) {
+            burnIn.setActive(false)
+            burnInStep = 0
+            windows.values.forEach {
+                it.glide.cancel()
+                it.baseStep = 0
+            }
+            updateVisibility()
+            return
+        }
         if (previous.sizePercent != petOverlayConfig.sizePercent) updateVisibility()
         if (!stopping && previous.opacityPercent != petOverlayConfig.opacityPercent) updateMemberOpacity()
     }
@@ -182,7 +201,61 @@ internal class RoomPetOverlay(context: Context, container: AppContainer, onClose
         for (member in desired.values) {
             if (stopping) return
             val window = windows.getOrPut(member.uid) { createMemberWindow(member, size) }
-            updateMemberWindow(window, member, positions.getValue(member.uid), size)
+            val basePosition = positions.getValue(member.uid)
+            val target = if (window.drag == null && petOverlayConfig.burnInShift) {
+                BurnInShift.pointFor(
+                    anchor = basePosition,
+                    area = area,
+                    size = size,
+                    density = density,
+                    stepCount = (burnInStep - window.baseStep).coerceAtLeast(0),
+                    reverse = (member.uid and 1) != 0,
+                )
+            } else {
+                basePosition
+            }
+            updateMemberWindow(window, member, target, size)
+        }
+        burnIn.setActive(petOverlayConfig.burnInShift && windows.values.any { it.attached })
+    }
+
+    private fun stepBurnIn() {
+        if (stopping || !petOverlayConfig.burnInShift || !overlayAllowed || container.petWindows.hidden.value) return
+        if (windows.values.none { it.attached }) {
+            burnIn.setActive(false)
+            return
+        }
+        val size = RoomPetOverlayGeometry.memberSize(petOverlayConfig, density)
+        val area = currentArea()
+        val dragging = buildMap {
+            for (window in windows.values) {
+                val drag = window.drag ?: continue
+                if (drag.belongsTo(area)) put(window.uid, PetOverlayGeometry.PixelPoint(drag.x, drag.y))
+            }
+        }
+        val positions = layout.positions(
+            windows.keys, area, size, density, container.petWindows.selfBounds.value,
+            memberPositions.forOrientation(area.landscape), dragging,
+        )
+        burnInStep++
+        for (window in windows.values) {
+            if (!window.attached || window.drag != null || window.bubbleView != null) continue
+            val base = positions[window.uid] ?: continue
+            val target = BurnInShift.pointFor(
+                anchor = base,
+                area = area,
+                size = size,
+                density = density,
+                stepCount = (burnInStep - window.baseStep).coerceAtLeast(0),
+                reverse = (window.uid and 1) != 0,
+            )
+            window.glide.glideTo(window.params.x, window.params.y, target.x, target.y) { x, y ->
+                if (!stopping && window.attached && window.drag == null) {
+                    window.params.x = x
+                    window.params.y = y
+                    updateOverlayLayout(window.view, window.params)
+                }
+            }
         }
     }
 
@@ -214,6 +287,7 @@ internal class RoomPetOverlay(context: Context, container: AppContainer, onClose
         val moved = params.x != position.x || params.y != position.y
         val resized = params.width != size.width || params.height != size.height
         if (moved || resized) {
+            window.glide.cancel()
             removeBubble(window)
             params.width = size.width
             params.height = size.height
@@ -369,6 +443,7 @@ internal class RoomPetOverlay(context: Context, container: AppContainer, onClose
     }
 
     private fun detachMemberWindow(window: MemberWindow) {
+        window.glide.cancel()
         removeBubble(window)
         window.drag = null
         if (window.attached) {
@@ -388,6 +463,8 @@ internal class RoomPetOverlay(context: Context, container: AppContainer, onClose
     }
 
     private fun removeAllWindows() {
+        burnIn.setActive(false)
+        burnInStep = 0
         layout.clear()
         if (windows.isEmpty()) return
         // Release map ownership before calling WindowManager, which may report another permission failure.
@@ -428,6 +505,8 @@ internal class RoomPetOverlay(context: Context, container: AppContainer, onClose
     ) : PetView.Listener {
         var attached = false
         var drag: PetDrag? = null
+        val glide = WindowGlide()
+        var baseStep = burnInStep
         var name = ""
 
         var loadJob: Job? = null
@@ -454,6 +533,7 @@ internal class RoomPetOverlay(context: Context, container: AppContainer, onClose
 
         override fun onDragStart(rawX: Float, rawY: Float) {
             if (!attached) return
+            glide.cancel()
             drag = PetDrag(params.x, params.y, rawX, rawY, currentArea().landscape)
             removeBubble(this)
         }
@@ -469,6 +549,7 @@ internal class RoomPetOverlay(context: Context, container: AppContainer, onClose
         override fun onDragEnd() {
             val gesture = drag ?: return
             drag = null
+            baseStep = burnInStep
             if (!attached || stopping || windows[uid] !== this) return
             val room = currentState.roomNo ?: return
             if (room != container.roomManager.state.value.roomNo) return

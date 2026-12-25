@@ -24,6 +24,7 @@ data class PetOverlayConfig(
     val tapEmotePercent: Int = 0,
     val outfitMode: OutfitMode = OutfitMode.FULL,
     val rotateLocally: Boolean = false,
+    val burnInShift: Boolean = true,
     // The original x/y fields remain the portrait anchor for existing installations.
     val landscapeXFraction: Float = DEFAULT_X_FRACTION,
     val landscapeYFraction: Float = DEFAULT_Y_FRACTION,

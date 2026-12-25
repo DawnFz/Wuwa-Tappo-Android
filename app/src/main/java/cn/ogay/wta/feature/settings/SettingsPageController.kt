@@ -110,6 +110,7 @@ class SettingsPageController(
     private fun bindPetControls() {
         binding.settingsPetEnabledSwitch.setOnClickListener { changeEnabled(binding.settingsPetEnabledSwitch.isChecked) }
         bindSwitch(binding.settingsPetClickThroughSwitch) { copy(clickThrough = it) }
+        bindSwitch(binding.settingsPetBurnInSwitch) { copy(burnInShift = it) }
         bindSwitch(binding.settingsPetBootSwitch) { copy(restoreOnBoot = it) }
         bindSwitch(binding.settingsPetRotateSwitch) { copy(rotateLocally = it) }
         binding.settingsPetVisibilityButton.setOnClickListener { windows.setHidden(!windows.hidden.value) }
@@ -293,6 +294,7 @@ class SettingsPageController(
         persisted = config
         binding.settingsPetEnabledSwitch.isChecked = config.enabled
         binding.settingsPetClickThroughSwitch.isChecked = config.clickThrough
+        binding.settingsPetBurnInSwitch.isChecked = config.burnInShift
         binding.settingsPetBootSwitch.isChecked = config.restoreOnBoot
         binding.settingsPetRotateSwitch.isChecked = config.rotateLocally
         outfitMode = config.outfitMode

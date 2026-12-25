@@ -147,6 +147,8 @@
     <string name="settings_overlay_enable_note">仅控制自己的桌宠。关闭后保留位置与外观设置。</string>
     <string name="settings_overlay_click_through">点击穿透</string>
     <string name="settings_overlay_click_through_note">仅自己的桌宠可穿透。不透明度跟随下方设置，超过系统上限时只限制穿透显示，不改保存值。成员桌宠仍可触摸。</string>
+    <string name="settings_overlay_burn_in">防烧屏微移</string>
+    <string name="settings_overlay_burn_in_note">每隔约 75 秒平滑微移自己和成员桌宠位置，降低 OLED 屏幕残影风险，不改变保存的位置。</string>
     <string name="settings_overlay_size">桌宠大小（自己和成员）：%1$d%%</string>
     <string name="settings_overlay_opacity">不透明度：%1$d%%</string>
     <string name="settings_overlay_opacity_limited">不透明度：%1$d%%（穿透时 %2$d%%）</string>

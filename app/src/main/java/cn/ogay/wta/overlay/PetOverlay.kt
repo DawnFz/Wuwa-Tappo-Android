@@ -35,6 +35,9 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
     private var currentConfig = PetOverlayConfig()
     private val windowOpacity: Float get() = container.overlays.selfOpacity(currentConfig)
     private val rotation = PetRotation(scope, ::rotatePet)
+    private val burnIn = BurnInTicker(scope, onStep = ::stepBurnIn)
+    private val glide = WindowGlide()
+    private var burnInStep = 0
     private var preview: AppearanceSelection? = null
     private var renderedOutfit: AppearanceSelection? = null
 
@@ -77,6 +80,9 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
     override fun onConfigurationChanged(newConfig: Configuration) {
         if (!initialized || stopping) return
         // A queued UP from the old display must not overwrite the other orientation.
+        glide.cancel()
+        burnIn.setActive(false)
+        burnInStep = 0
         drag = null
         closePopups()
         updateVisibility()
@@ -84,6 +90,9 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
 
     /** Drop all artwork and callback references on a user stop or a lost session. */
     override fun releaseWindows() {
+        glide.cancel()
+        burnIn.setActive(false)
+        burnInStep = 0
         closePopups()
         detachPetWindow()
         petView?.clearSprites()
@@ -139,6 +148,7 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
     override fun onDragStart(rawX: Float, rawY: Float) {
         val params = petParams ?: return
         if (!petAttached || currentConfig.clickThrough) return
+        glide.cancel()
         drag = PetDrag(params.x, params.y, rawX, rawY, currentArea().landscape)
         closePopups()
     }
@@ -153,10 +163,11 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
     override fun onDragEnd() {
         val gesture = drag ?: return
         drag = null
+        burnInStep = 0
         val params = petParams ?: return
         val area = currentArea()
         if (!gesture.belongsTo(area)) return updateVisibility()
-        publishSelfBounds(params)
+        publishSelfBounds(PetOverlayGeometry.PixelPoint(params.x, params.y), PetOverlayGeometry.PixelSize(params.width, params.height))
         val xFraction = PetOverlayGeometry.xFractionFor(params.x, area, params.width)
         val yFraction = PetOverlayGeometry.yFractionFor(params.y, area, params.height)
         currentConfig = currentConfig.withPosition(xFraction, yFraction, area.landscape)
@@ -276,13 +287,19 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
             return
         }
         if (config.clickThrough != previous.clickThrough) drag = null
-        val closePopupsNeeded =
-            config.clickThrough != previous.clickThrough ||
-                config.sizePercent != previous.sizePercent ||
-                config.xFraction != previous.xFraction ||
+        val anchorChanged =
+            config.xFraction != previous.xFraction ||
                 config.yFraction != previous.yFraction ||
                 config.landscapeXFraction != previous.landscapeXFraction ||
                 config.landscapeYFraction != previous.landscapeYFraction
+        if (config.burnInShift != previous.burnInShift || anchorChanged) {
+            glide.cancel()
+            burnInStep = 0
+        }
+        val closePopupsNeeded =
+            config.clickThrough != previous.clickThrough ||
+                config.sizePercent != previous.sizePercent ||
+                anchorChanged
         if (closePopupsNeeded) closePopups()
         updateVisibility()
     }
@@ -357,17 +374,22 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
     /** Keep the self window and popups in sync with permission, lock and visibility. */
     override fun updateVisibility() {
         if (!shouldShowOverlay()) {
+            burnIn.setActive(false)
             closePopups()
             detachPetWindow()
             return
         }
         attachPetWindowIfNeeded()
-        if (!petAttached) return
+        if (!petAttached) {
+            burnIn.setActive(false)
+            return
+        }
         syncOutfit()
         updatePetWindowGeometry()
         updatePopupOpacity()
         ensureSpritesLoaded()
         ensureEmotesLoaded()
+        burnIn.setActive(currentConfig.burnInShift)
     }
 
     private fun shouldShowOverlay(): Boolean =
@@ -392,9 +414,35 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
         val size = PetOverlayGeometry.petSize(currentConfig, density)
         val gesture = drag?.takeIf { it.belongsTo(area) }
         drag = gesture
-        val anchor = gesture?.let { PetOverlayGeometry.PixelPoint(it.x, it.y) }
+        val baseAnchor = gesture?.let { PetOverlayGeometry.PixelPoint(it.x, it.y) }
             ?: PetOverlayGeometry.position(currentConfig, area, size)
-        return PetOverlayGeometry.selfWindow(anchor, size, area, currentConfig.clickThrough)
+        val shiftedAnchor = if (gesture == null && currentConfig.burnInShift) {
+            BurnInShift.pointFor(baseAnchor, area, size, density, burnInStep)
+        } else {
+            baseAnchor
+        }
+        return PetOverlayGeometry.selfWindow(shiftedAnchor, size, area, currentConfig.clickThrough)
+    }
+
+    private fun stepBurnIn() {
+        if (stopping || !petAttached || !currentConfig.burnInShift || drag != null || menuView != null || bubbleView != null) {
+            return
+        }
+        val params = petParams ?: return
+        val root = surface ?: return
+        burnInStep++
+        val frame = currentFrame()
+        if (params.width != frame.size.width || params.height != frame.size.height || root.headroom != frame.headroom) {
+            updatePetWindowGeometry()
+            return
+        }
+        glide.glideTo(params.x, params.y, frame.x, frame.y) { x, y ->
+            if (!stopping && petAttached && drag == null && petParams === params) {
+                params.x = x
+                params.y = y
+                updateOverlayLayout(root, params)
+            }
+        }
     }
 
     /** The root owns the platform window; the pet child always keeps the original artwork size. */
@@ -424,6 +472,9 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
     }
 
     private fun detachPetWindow() {
+        glide.cancel()
+        burnIn.setActive(false)
+        burnInStep = 0
         val root = surface
         root?.pet?.windowTouches = null
         if (petAttached && root != null) removeOverlayView(root)
@@ -440,6 +491,7 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
         val params = petParams ?: return
         val root = surface ?: return
         if (!petAttached) return
+        glide.cancel()
         val frame = currentFrame()
         val watch = watchOutside
         val flags = overlayFlags(touchable = !currentConfig.clickThrough, watchOutside = watch)
@@ -457,16 +509,17 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
             updateOverlayLayout(root, params)
         }
         root.pet.windowTouches = container.windowTouches.takeIf { petAttached && watch && !stopping }
-        if (petAttached && drag == null) publishSelfBounds(params)
+        if (petAttached && drag == null) {
+            val area = currentArea()
+            val size = PetOverlayGeometry.petSize(currentConfig, density)
+            publishSelfBounds(PetOverlayGeometry.position(currentConfig, area, size), size)
+        }
     }
 
-    /** Member layout only avoids the actual pet rectangle, not its transparent flight area. */
-    private fun publishSelfBounds(params: WindowManager.LayoutParams) {
-        val root = surface ?: return
+    /** Member layout avoids the unshifted pet anchor so burn-in ticks never trigger member repacking. */
+    private fun publishSelfBounds(anchor: PetOverlayGeometry.PixelPoint, size: PetOverlayGeometry.PixelSize) {
         container.petWindows.setSelfBounds(
-            PetOverlayGeometry.PixelArea(
-                params.x, params.y + root.headroom, params.x + params.width, params.y + params.height,
-            ),
+            PetOverlayGeometry.PixelArea(anchor.x, anchor.y, anchor.x + size.width, anchor.y + size.height),
         )
     }
 
@@ -618,6 +671,7 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
 
     private fun openEmoteMenu() {
         if (menuView != null || petParams == null || !petAttached) return
+        glide.cancel()
         val ids = currentEmoteIds
         if (ids.isEmpty()) return
         val bitmaps = ids.map { emoteBitmaps[it] }

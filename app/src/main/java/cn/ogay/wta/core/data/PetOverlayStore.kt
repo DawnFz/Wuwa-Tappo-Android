@@ -78,6 +78,7 @@ class PetOverlayStore internal constructor(private val dataStore: DataStore<Pref
             restoreOnBoot = preferences[Keys.RESTORE_ON_BOOT] ?: true,
             tapEmotePercent = preferences[Keys.TAP_EMOTE_PERCENT] ?: 0,
             rotateLocally = preferences[Keys.ROTATE_LOCALLY] ?: false,
+            burnInShift = preferences[Keys.BURN_IN_SHIFT] ?: true,
             outfitMode = OutfitMode.entries.firstOrNull { it.name == preferences[Keys.OUTFIT_MODE] } ?: OutfitMode.FULL,
             clickThrough = preferences[Keys.CLICK_THROUGH] ?: false,
             sizePercent = preferences[Keys.SIZE_PERCENT] ?: PetOverlayConfig.DEFAULT_SIZE_PERCENT,
@@ -94,6 +95,7 @@ class PetOverlayStore internal constructor(private val dataStore: DataStore<Pref
         preferences[Keys.RESTORE_ON_BOOT] = config.restoreOnBoot
         preferences[Keys.TAP_EMOTE_PERCENT] = config.tapEmotePercent
         preferences[Keys.ROTATE_LOCALLY] = config.rotateLocally
+        preferences[Keys.BURN_IN_SHIFT] = config.burnInShift
         preferences[Keys.OUTFIT_MODE] = config.outfitMode.name
         preferences[Keys.CLICK_THROUGH] = config.clickThrough
         preferences[Keys.SIZE_PERCENT] = config.sizePercent
@@ -110,6 +112,7 @@ class PetOverlayStore internal constructor(private val dataStore: DataStore<Pref
         val RESTORE_ON_BOOT = booleanPreferencesKey("restore_on_boot")
         val TAP_EMOTE_PERCENT = intPreferencesKey("tap_emote_percent")
         val ROTATE_LOCALLY = booleanPreferencesKey("rotate_locally")
+        val BURN_IN_SHIFT = booleanPreferencesKey("burn_in_shift")
         val OUTFIT_MODE = stringPreferencesKey("outfit_mode")
         val CLICK_THROUGH = booleanPreferencesKey("click_through")
         val SIZE_PERCENT = intPreferencesKey("size_percent")
