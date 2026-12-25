@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import cn.ogay.wta.core.data.AppInitializer
+import cn.ogay.wta.core.data.AppSettingsStore
 import cn.ogay.wta.core.data.AppearanceRepository
 import cn.ogay.wta.core.data.BagNoticeStore
 import cn.ogay.wta.core.data.CatalogRepository
@@ -167,6 +168,7 @@ class AppContainer(
     internal val windowTouches = WindowTouches()
     internal val overlays = PetOverlays(appContext, this)
     val petWindows = PetWindowSession()
+    val appSettingsStore = AppSettingsStore(appContext)
     val petOverlayStore = PetOverlayStore(appContext)
     val roomOverlayStore = RoomOverlayStore(appContext)
     val roomManager = RoomManager(

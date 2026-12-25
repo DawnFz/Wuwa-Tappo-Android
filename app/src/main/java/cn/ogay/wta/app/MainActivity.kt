@@ -35,9 +35,10 @@ import cn.ogay.wta.feature.login.LoginActivity
 import cn.ogay.wta.feature.room.RoomPageController
 import cn.ogay.wta.feature.settings.SettingsPageController
 import cn.ogay.wta.feature.synthesis.SynthesisPageController
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -61,7 +62,9 @@ class MainActivity : AppCompatActivity() {
     private val switchDialog = TappoConfirmDialog(this)
     private var leaving = false
     private val selectedTab = MutableStateFlow(TAB_BAG)
-    private val transition = TabTransition()
+    private val peekingTab = MutableStateFlow<Int?>(null)
+    private var navInitialized = false
+    private var hideTaskCard = false
     private val navItems = ArrayList<NavItem>()
     private val createdTabs = mutableSetOf<Int>()
     private lateinit var notice: NoticeTransition
@@ -93,7 +96,7 @@ class MainActivity : AppCompatActivity() {
         // The export activity result must register before STARTED.
         val container = (application as WtaApplication).container
         settingsController = SettingsPageController(
-            this, binding.settingsPage, viewModel, container, selectedTab.map { it == TAB_SETTINGS },
+            this, binding.settingsPage, viewModel, container, tabVisible(TAB_SETTINGS),
         )
         setupNavigation(savedInstanceState)
         observe()
@@ -101,11 +104,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (hideTaskCard) applyExcludeFromRecents(true)
         if (!leaving) takeRequestedTab(intent)?.let { selectTab(it) }
     }
 
     override fun onResume() {
         super.onResume()
+        if (hideTaskCard) applyExcludeFromRecents(true)
         settingsController?.onResume()
         roomPageController?.onResume()
         if (!leaving) restoreOverlays()
@@ -142,7 +147,17 @@ class MainActivity : AppCompatActivity() {
             bindTabIcons(item)
             item.tab.setOnClickListener { selectTab(index, animate = true) }
         }
-        selectTab(takeRequestedTab(intent) ?: savedInstanceState?.getInt(KEY_TAB, TAB_BAG) ?: TAB_BAG)
+        val initialTab = (takeRequestedTab(intent) ?: savedInstanceState?.getInt(KEY_TAB, TAB_BAG) ?: TAB_BAG)
+            .coerceIn(navItems.indices)
+        preparePage(initialTab)
+        binding.paperPanel.attach(
+            pageViews = navItems.map { it.page },
+            initialIndex = initialTab,
+            onPeek = ::onPeekTab,
+            onSelect = ::applySelectedTab,
+        )
+        applySelectedTab(initialTab, force = true)
+        navInitialized = true
     }
 
     /** Reserve the original icon box while decoding both nodpi states off the UI thread. */
@@ -165,7 +180,7 @@ class MainActivity : AppCompatActivity() {
     private fun preparePage(tab: Int) {
         if (!createdTabs.add(tab) || tab == TAB_SETTINGS) return
         val container = (application as WtaApplication).container
-        val visible = selectedTab.map { it == tab }
+        val visible = tabVisible(tab)
         when (tab) {
             TAB_BAG -> BagPageController(this, binding.bagPage, viewModel, container.imageStore, visible)
             TAB_ATLAS -> AtlasPageController(this, binding.atlasPage, viewModel, container.imageStore, visible)
@@ -182,18 +197,30 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Only navigation taps animate. A hidden page must never float above the selected one. */
+    private fun tabVisible(tab: Int): Flow<Boolean> =
+        combine(selectedTab, peekingTab) { selected, peek -> selected == tab || peek == tab }
+
+    private fun onPeekTab(tab: Int?) {
+        if (tab != null) preparePage(tab)
+        peekingTab.value = tab
+    }
+
+    /** Route tab switches through TabSwipeLayout so taps and swipes share one animation owner. */
     private fun selectTab(index: Int, animate: Boolean = false) {
-        val currentTab = index.coerceIn(navItems.indices)
-        val firstRender = createdTabs.isEmpty()
-        if (!firstRender && currentTab == selectedTab.value) return
-        transition.finish()
-        preparePage(currentTab)
-        val from = selectedTab.value.takeIf { !firstRender && animate }
-        navItems.forEachIndexed { position, item -> item.page.isVisible = position == currentTab }
+        val target = index.coerceIn(navItems.indices)
+        if (!navInitialized) return
+        if (target == selectedTab.value) {
+            binding.paperPanel.selectPage(target, animate = false)
+            return
+        }
+        preparePage(target)
+        binding.paperPanel.selectPage(target, animate = animate)
+    }
+
+    private fun applySelectedTab(currentTab: Int, force: Boolean = false) {
+        val firstRender = force || !navInitialized
         selectedTab.value = currentTab
-        val rtl = binding.bottomNav.layoutDirection == View.LAYOUT_DIRECTION_RTL
-        transition.enter(navItems[currentTab].page, from, currentTab, rtl)
+        peekingTab.value = null
         val cream = ContextCompat.getColor(this, R.color.wuwa_accent)
         val heading = ContextCompat.getColor(this, R.color.wuwa_text_primary)
         navItems.forEachIndexed { itemIndex, item ->
@@ -248,6 +275,12 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 launch {
+                    container.appSettingsStore.hideTaskCard.collect { hidden ->
+                        hideTaskCard = hidden
+                        applyExcludeFromRecents(hidden)
+                    }
+                }
+                launch {
                     viewModel.initializationState.collect(::renderInitialization)
                 }
                 launch {
@@ -296,7 +329,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Settle an interrupted switch before the same view tree returns to the foreground. */
     override fun onStop() {
-        transition.finish()
+        binding.paperPanel.finishAnimations()
         notice.finish()
         super.onStop()
     }

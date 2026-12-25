@@ -155,6 +155,10 @@
     <string name="settings_overlay_permission_needed">需要先授予“显示在其他应用上层”权限</string>
     <string name="settings_overlay_start_failed">无法显示桌宠，请稍后重试</string>
     <string name="settings_no_emotes">还没有装备表情</string>
+    <string name="settings_general_title">通用</string>
+    <string name="settings_hide_task_card">后台卡片隐藏</string>
+    <string name="settings_hide_task_card_note">在最近任务中隐藏任务卡片，减少误划清后台导致桌宠或联机中断。</string>
+    <string name="settings_app_save_failed">未能保存应用设置，请稍后重试</string>
     <string name="settings_about_title">关于</string>
     <string name="settings_version">版本 %1$s</string>
     <string name="settings_disclaimer">个人学习性质的非官方客户端，与库洛游戏无关。角色、配件与表情素材归原权利人所有，运行时从官方接口加载并缓存。</string>

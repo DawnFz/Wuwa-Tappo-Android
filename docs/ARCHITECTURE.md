@@ -54,7 +54,7 @@ app/src/main/java/cn/ogay/wta/
 
 ## 4. UI 约定
 
-- 主界面使用 include 页面切换显隐，各页由 `*PageController` 绑定；列表使用 `RecyclerView` + 稳定 id 的 `ListAdapter` / `DiffUtil`。
+- 主界面使用 include 页面切换显隐并由 `TabSwipeLayout` 支持左右滑动跟手切换与双页过渡动效，各页由 `*PageController` 绑定；列表使用 `RecyclerView` + 稳定 id 的 `ListAdapter` / `DiffUtil`。
 - 共享自绘组件包括 `PaperBackgroundDrawable`、`SegmentedControlView`、`TappoSwitch`、`ReferenceLayout`、`MaskedLayout`、`CollectionCardView` 等。在 XML 中使用的自定义 View/ViewGroup 必须保留 `(Context, AttributeSet, int)` 构造器并转发参数——例如 `ReferenceLayout` 若丢失 `AttributeSet`，子 View 的 `android:id` 会消失并导致 ViewBinding 崩溃。
 - 避免整页 `removeAllViews()` 重建；不在主线程做网络或图片解码；不在 `onDraw` 中分配对象；保持列表 View 复用。
 - 默认保持 `clipChildren=true`、`clipToPadding=true`，仅对确实需要内容探出的局部容器放开裁剪，不把 `RecyclerView` / `ScrollView` 视口放在 `clipChildren=false` 的父容器下。
@@ -82,6 +82,7 @@ app/src/main/java/cn/ogay/wta/
 | 位置 | 内容 |
 | --- | --- |
 | DataStore `wta_session` | 当前/缓存 Token、玩家 ID、昵称、过期时间、会话版本、记住的触摸账号与方式 |
+| DataStore `wta_app_settings` | 应用通用偏好：后台卡片隐藏 |
 | DataStore `wta_pet_overlay` | 自桌宠开关、大小、不透明度、穿透、位置、表情概率、随机换装/轮换偏好 |
 | DataStore `wta_room_overlay` | 房间“仅显示自己”、隐藏成员 uid、按方向和 uid 保存的成员窗口位置 |
 | DataStore `wta_room_history` | 按账号保存的最近房号与置顶项（默认关闭记录） |

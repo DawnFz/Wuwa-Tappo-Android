@@ -16,6 +16,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import cn.ogay.wta.R
 import cn.ogay.wta.app.MainActivity
 import cn.ogay.wta.app.WtaApplication
+import cn.ogay.wta.app.applyExcludeFromRecents
 import cn.ogay.wta.core.ui.PaperBackgroundDrawable
 import cn.ogay.wta.databinding.ActivityLoginBinding
 import kotlinx.coroutines.launch
@@ -44,9 +45,15 @@ class LoginActivity : AppCompatActivity() {
         bindInputs()
         bindActions()
 
+        val appSettingsStore = (application as WtaApplication).container.appSettingsStore
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect(::render)
+                launch {
+                    appSettingsStore.hideTaskCard.collect(::applyExcludeFromRecents)
+                }
+                launch {
+                    viewModel.uiState.collect(::render)
+                }
             }
         }
     }

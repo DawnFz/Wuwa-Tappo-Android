@@ -18,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import cn.ogay.wta.R
 import cn.ogay.wta.app.AppContainer
 import cn.ogay.wta.app.MainViewModel
+import cn.ogay.wta.app.applyExcludeFromRecents
 import cn.ogay.wta.core.model.OutfitMode
 import cn.ogay.wta.core.model.PetOverlayConfig
 import cn.ogay.wta.core.model.UserProfile
@@ -41,10 +42,12 @@ class SettingsPageController(
     container: AppContainer,
     visible: Flow<Boolean>,
 ) {
+    private val appSettingsStore = container.appSettingsStore
     private val overlayStore = container.petOverlayStore
     private val windows = container.petWindows
     private val sessionManager = container.sessionManager
     private val tokenDialog = TappoConfirmDialog(activity)
+    private var persistedHideTaskCard = false
     private var outfitMode = OutfitMode.FULL
     private val size = PercentControl(
         binding.settingsPetSizeSlider, binding.settingsPetSizeLabel,
@@ -69,6 +72,9 @@ class SettingsPageController(
         binding.settingsLogoutButton.setOnClickListener { viewModel.logout() }
         binding.settingsCopyTokenButton.setOnClickListener { confirmCopyToken() }
         binding.settingsOverlayButton.setOnClickListener { openOverlaySettings() }
+        binding.settingsHideTaskCardSwitch.setOnClickListener {
+            changeHideTaskCard(binding.settingsHideTaskCardSwitch.isChecked)
+        }
         binding.settingsVersionText.text = activity.getString(
             R.string.settings_version,
             activity.installedVersionName(),
@@ -163,6 +169,19 @@ class SettingsPageController(
         startOverlay()
     }
 
+    private fun changeHideTaskCard(enabled: Boolean) {
+        activity.applyExcludeFromRecents(enabled)
+        activity.lifecycleScope.launch {
+            try {
+                appSettingsStore.setHideTaskCard(enabled)
+            } catch (_: IOException) {
+                binding.settingsHideTaskCardSwitch.isChecked = persistedHideTaskCard
+                activity.applyExcludeFromRecents(persistedHideTaskCard)
+                viewModel.postMessage(activity.getString(R.string.settings_app_save_failed))
+            }
+        }
+    }
+
     private fun startOverlay() {
         saveConfig {
             overlayStore.setEnabled(true)
@@ -184,6 +203,12 @@ class SettingsPageController(
                     }
                     launch {
                         overlayStore.config.collect(::renderConfig)
+                    }
+                    launch {
+                        appSettingsStore.hideTaskCard.collect { hidden ->
+                            persistedHideTaskCard = hidden
+                            binding.settingsHideTaskCardSwitch.isChecked = hidden
+                        }
                     }
                     launch {
                         windows.hidden.collect { hidden ->

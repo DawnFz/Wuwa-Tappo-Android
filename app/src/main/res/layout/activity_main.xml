@@ -53,7 +53,7 @@
             android:text="@string/action_retry" />
     </LinearLayout>
 
-    <FrameLayout
+    <cn.ogay.wta.core.ui.TabSwipeLayout
         android:id="@+id/paperPanel"
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -120,7 +120,7 @@
             android:textSize="14sp"
             android:textStyle="bold"
             android:visibility="gone" />
-    </FrameLayout>
+    </cn.ogay.wta.core.ui.TabSwipeLayout>
 
     <LinearLayout
         android:id="@+id/bottomNav"
