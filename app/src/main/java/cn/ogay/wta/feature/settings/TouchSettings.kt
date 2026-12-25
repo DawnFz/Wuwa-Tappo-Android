@@ -1,10 +1,7 @@
 package cn.ogay.wta.feature.settings
 
-import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import cn.ogay.wta.R
 import cn.ogay.wta.app.AppContainer
 import cn.ogay.wta.core.data.ClickStatus
@@ -13,14 +10,12 @@ import cn.ogay.wta.core.model.UserProfile
 import cn.ogay.wta.databinding.PageSettingsBinding
 import cn.ogay.wta.feature.common.TappoConfirmDialog
 import cn.ogay.wta.feature.common.observeVisiblePage
-import cn.ogay.wta.input.TouchBinding
-import cn.ogay.wta.input.TouchCounting
 import cn.ogay.wta.input.TouchMode
 import cn.ogay.wta.input.TouchSignal
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
-/** The task owns the live reader. Persisted UI choices never stand in for a manager grant. */
+/** Binds settings UI controls to the process-scoped touch reader owned by AppContainer. */
 internal class TouchSettings(
     private val activity: AppCompatActivity,
     private val page: PageSettingsBinding,
@@ -30,22 +25,7 @@ internal class TouchSettings(
 ) {
     private val panel = page.settingsTouch
     private val dialog = TappoConfirmDialog(activity)
-    private val counting by activity.viewModels<TouchCounting> {
-        val app = activity.applicationContext
-        val screen = container.screen
-        val window = container.windowTouches
-        viewModelFactory {
-            initializer {
-                TouchCounting(container.sessionManager, container.clicks) { mode, interactive ->
-                    when (mode) {
-                        TouchMode.WINDOW -> window.signals(screen.unlocked, screen::isUnlocked)
-                        TouchMode.SHIZUKU, TouchMode.ROOT ->
-                            TouchBinding(app, mode, interactive).signals(screen.unlocked, screen::isUnlocked)
-                    }
-                }
-            }
-        }
-    }
+    private val counting = container.touchCounting
 
     /** Invoked only from a resumed, signed-in activity, even if Settings was never opened. */
     fun restore() = counting.restore()

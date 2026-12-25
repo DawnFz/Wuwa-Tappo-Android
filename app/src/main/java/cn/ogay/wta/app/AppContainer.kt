@@ -36,6 +36,9 @@ import cn.ogay.wta.core.network.OkHttpTransport
 import cn.ogay.wta.core.network.PublicJsonClient
 import cn.ogay.wta.core.network.RetryPolicy
 import cn.ogay.wta.core.network.getOrNull
+import cn.ogay.wta.input.TouchBinding
+import cn.ogay.wta.input.TouchCounting
+import cn.ogay.wta.input.TouchMode
 import cn.ogay.wta.input.WindowTouches
 import cn.ogay.wta.overlay.PetOverlays
 import cn.ogay.wta.overlay.PetWindowSession
@@ -184,6 +187,17 @@ class AppContainer(
     ).also { it.start() }
 
     internal val clicks = ClickSync(sessionManager, ClickStore(appContext), writeGate, roomManager::clickLinks)
+    internal val touchCounting = TouchCounting(
+        session = sessionManager,
+        clicks = clicks,
+        unlocked = screen.unlocked,
+    ) { mode, interactive ->
+        when (mode) {
+            TouchMode.WINDOW -> windowTouches.signals(screen.unlocked, screen::isUnlocked)
+            TouchMode.SHIZUKU, TouchMode.ROOT ->
+                TouchBinding(appContext, mode, interactive).signals(screen.unlocked, screen::isUnlocked)
+        }
+    }
     internal val roomHistory = RoomHistoryStore(appContext)
 
     init {

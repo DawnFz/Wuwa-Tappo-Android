@@ -1,7 +1,5 @@
 package cn.ogay.wta.input
 
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import cn.ogay.wta.core.data.ClickOwner
 import cn.ogay.wta.core.data.ClickSync
 import cn.ogay.wta.core.data.ClickUnavailable
@@ -18,22 +16,30 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-/** One reader per signed-in task. Rotation retains it; clearing the task cancels the bound reader. */
+/**
+ * Process-scoped reader owner matching PetOverlays. Survives MainActivity
+ * destruction (e.g. when excluded from Recents), while releasing on logout,
+ * session invalidation, manual stop, or process exit.
+ */
 internal class TouchCounting(
     private val session: SessionManager,
     private val clicks: ClickSync,
-    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val unlocked: Flow<Boolean>? = null,
     private val signals: (mode: TouchMode, interactive: Boolean) -> Flow<TouchSignal>,
-) : ViewModel(scope) {
+) {
     private val selection = MutableStateFlow<TouchMode?>(null)
     val remembered = selection.asStateFlow()
     private var checked: ClickOwner? = null
     private var operation: Job? = null
+    private var unlockRetry: Job? = null
 
     /** Resume once, from the signed-in UI only. A permission dialog or rotation must not start a second bind. */
     fun restore() {
@@ -52,9 +58,11 @@ internal class TouchCounting(
     fun stop() {
         val owner = session.clickOwner() ?: return
         checked = owner
+        unlockRetry?.cancel()
+        unlockRetry = null
         val previous = operation
         previous?.cancel()
-        operation = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        operation = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             withContext(NonCancellable) {
                 try {
                     // A pending ROOT manager may take time to unbind. Do not delay the opt-out behind it.
@@ -70,9 +78,11 @@ internal class TouchCounting(
     /** Recheck the real manager even for a saved choice. A new selection replaces, never falls back to, the old one. */
     private fun start(owner: ClickOwner, requested: TouchMode?) {
         checked = owner
+        unlockRetry?.cancel()
+        unlockRetry = null
         val previous = operation
         previous?.cancel()
-        operation = viewModelScope.launch {
+        operation = scope.launch {
             previous?.join()
             try {
                 runReader(owner, requested)
@@ -102,10 +112,11 @@ internal class TouchCounting(
             selection.value = null
         }
         val reader = signals(mode, requested != null).catch { failure ->
-            // A lost local IPC connection may be retried on the next foreground resume. Never loop on
-            // a denial, silently switch providers, or let an old task opt back in after a user stop.
+            // A lost local IPC connection may be retried on the next unlock or foreground resume. Never loop
+            // on a denial, silently switch providers, or let an old task opt back in after a user stop.
             if (failure is ClickUnavailable && failure.retryOnResume && selection.value == mode && checked == owner) {
                 checked = null
+                scheduleUnlockRetry(owner, mode)
             }
             throw failure
         }
@@ -115,5 +126,18 @@ internal class TouchCounting(
                 selection.value = mode
             }
         })
+    }
+
+    private fun scheduleUnlockRetry(owner: ClickOwner, mode: TouchMode) {
+        val screen = unlocked ?: return
+        unlockRetry?.cancel()
+        unlockRetry = scope.launch {
+            // Wait for the next unlock: immediately on false->true if locked, or after a lock/unlock cycle if awake.
+            screen.dropWhile { it }.first { it }
+            unlockRetry = null
+            if (owner == session.clickOwner() && selection.value == mode && checked == null) {
+                restore()
+            }
+        }
     }
 }

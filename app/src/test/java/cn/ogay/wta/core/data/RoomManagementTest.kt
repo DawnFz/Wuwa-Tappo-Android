@@ -828,6 +828,72 @@ class RoomManagementTest {
         }
     }
 
+    /** A reader lost while locked retries once automatically on the next unlock without an Activity resume. */
+    @Test
+    fun interruptedReaderRetriesOnceOnNextUnlockWithoutActivityResume() = runTest {
+        withOwner(inRoom = false) { manager, _, gate, session ->
+            val owner = requireNotNull(session.clickOwner())
+            val sync = ClickSync(session, memoryClickStore(), gate, manager::clickLinks)
+            val input = MutableSharedFlow<TouchSignal>()
+            val unlocked = MutableStateFlow(true)
+            val attempts = mutableListOf<Pair<TouchMode, Boolean>>()
+            val counter = TouchCounting(session, sync, this, unlocked) { mode, interactive ->
+                attempts += mode to interactive
+                if (interactive) input.onEach {
+                    if (it == TouchSignal.Paused) throw ClickUnavailable("disconnected", retryOnResume = true)
+                } else flow { throw ClickUnavailable("denied") }
+            }
+            counter.enable(owner, TouchMode.ROOT)
+            runCurrent()
+            input.emit(TouchSignal.Ready)
+            unlocked.value = false
+            input.emit(TouchSignal.Paused)
+            runCurrent()
+            advanceTimeBy(180_000)
+            assertEquals(1, attempts.size)
+            assertEquals("disconnected", sync.state.value.issue)
+            unlocked.value = true
+            runCurrent()
+            assertEquals(listOf(TouchMode.ROOT to true, TouchMode.ROOT to false), attempts)
+            assertEquals("denied", sync.state.value.issue)
+            unlocked.value = false
+            runCurrent()
+            unlocked.value = true
+            runCurrent()
+            assertEquals(2, attempts.size)
+        }
+    }
+
+    /** Stopping counting cancels any pending unlock reconnect and forgets the saved mode. */
+    @Test
+    fun stopCancelsPendingUnlockRetry() = runTest {
+        withOwner(inRoom = false) { manager, _, gate, session ->
+            val owner = requireNotNull(session.clickOwner())
+            val sync = ClickSync(session, memoryClickStore(), gate, manager::clickLinks)
+            val input = MutableSharedFlow<TouchSignal>()
+            val unlocked = MutableStateFlow(true)
+            val attempts = mutableListOf<Pair<TouchMode, Boolean>>()
+            val counter = TouchCounting(session, sync, this, unlocked) { mode, interactive ->
+                attempts += mode to interactive
+                input.onEach {
+                    if (it == TouchSignal.Paused) throw ClickUnavailable("disconnected", retryOnResume = true)
+                }
+            }
+            counter.enable(owner, TouchMode.SHIZUKU)
+            runCurrent()
+            input.emit(TouchSignal.Ready)
+            unlocked.value = false
+            input.emit(TouchSignal.Paused)
+            runCurrent()
+            counter.stop()
+            runCurrent()
+            unlocked.value = true
+            runCurrent()
+            assertEquals(listOf(TouchMode.SHIZUKU to true), attempts)
+            assertNull(session.touchMode(owner))
+        }
+    }
+
     /** A real, interactive self window is required before enabling, remembering or reporting this source. */
     @Test
     fun windowModeFollowsTheVisiblePetAndNeverReplaysHiddenOrLockedContacts() = runTest {
