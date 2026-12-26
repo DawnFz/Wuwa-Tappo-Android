@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -81,6 +82,7 @@ internal class ClickSync(
     private val links: (ClickOwner) -> Flow<ClickLink?>,
 ) {
     private val lifetime = Mutex()
+    private val storeMutex = Mutex()
     private val status = MutableStateFlow(ClickStatus())
     val state = status.asStateFlow()
 
@@ -92,9 +94,32 @@ internal class ClickSync(
 
     /** Report a startup or preference failure without discarding the latest local totals. */
     fun unavailable(owner: ClickOwner, message: String) {
-        if (owner == session.clickOwner() && status.value.mode == null) {
-            status.value = status.value.takeIf { it.uid == owner.uid }?.copy(issue = message)
+        if (owner != session.clickOwner()) return
+        status.update { current ->
+            if (current.mode != null) current
+            else current.takeIf { it.uid == owner.uid }?.copy(issue = message)
                 ?: ClickStatus(uid = owner.uid, issue = message)
+        }
+    }
+
+    /**
+     * Advance the confirmed baseline after an external gross-click submission (e.g. chest open)
+     * so subsequent profile reconciliation preserves concurrent touches without double-counting.
+     */
+    internal suspend fun acknowledgeExternal(owner: ClickOwner, sentGross: Long) {
+        if (owner != session.clickOwner()) return
+        var updated: ClickTotals? = null
+        status.update { current ->
+            if (current.uid != owner.uid) return@update current
+            val existing = current.totals ?: return@update current
+            val next = existing.acknowledge(sentGross)
+            updated = next
+            current.copy(totals = next)
+        }
+        val toSave = updated ?: return
+        if (owner != session.clickOwner()) return
+        storeMutex.withLock {
+            store.save(owner.uid, toSave)
         }
     }
 
@@ -108,18 +133,20 @@ internal class ClickSync(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: ClickUnavailable) {
-            status.value = status.value.copy(issue = failure.reason)
+            status.update { it.copy(issue = failure.reason) }
         } catch (_: IOException) {
-            status.value = status.value.copy(issue = SAVE_FAILED)
+            status.update { it.copy(issue = SAVE_FAILED) }
         } finally {
             withContext(NonCancellable) {
                 try {
                     run.save()
                 } catch (_: IOException) {
-                    status.value = status.value.copy(issue = SAVE_FAILED)
+                    status.update { it.copy(issue = SAVE_FAILED) }
                 }
-                status.value = if (owner != session.clickOwner()) ClickStatus()
-                else status.value.copy(mode = null, phase = null, online = false, syncPaused = false)
+                status.update { current ->
+                    if (owner != session.clickOwner()) ClickStatus()
+                    else current.copy(mode = null, phase = null, online = false, syncPaused = false)
+                }
             }
         }
     }
@@ -127,16 +154,22 @@ internal class ClickSync(
     /** Keep in-flight accounting and disk ordering private to this grant. */
     private inner class Run(private val owner: ClickOwner) {
         private var saved: ClickTotals? = null
-        private val saving = Mutex()
         private var limited = 0
-        private var totals: ClickTotals
+        private val totals: ClickTotals
             get() = checkNotNull(status.value.totals)
-            set(value) { status.value = status.value.copy(totals = value) }
+
+        private fun updateTotals(transform: (ClickTotals) -> ClickTotals) {
+            status.update { current ->
+                val existing = current.totals ?: return@update current
+                current.copy(totals = transform(existing))
+            }
+        }
 
         /** Start no connection before the input service confirms that a panel is actually available. */
         suspend fun collect(source: Flow<TouchSignal>) = coroutineScope {
             val base = clickBaseline(session.profile.value?.totalClickCount) ?: throw ClickUnavailable(NO_BASELINE)
-            totals = store.load(owner.uid, base)
+            val initial = store.load(owner.uid, base)
+            status.update { it.copy(totals = initial) }
             if (owner != session.clickOwner()) return@coroutineScope
             val account = launch {
                 combine(session.state, session.profile, session.loginEpoch) { _, profile, _ -> profile }
@@ -146,11 +179,15 @@ internal class ClickSync(
                             return@collect
                         }
                         val count = clickBaseline(profile?.totalClickCount) ?: throw ClickUnavailable(NO_BASELINE)
-                        val reconciled = totals.observe(count)
-                        if (reconciled != totals) {
-                            val state = status.value
-                            val settled = reconciled.pending == 0L && !state.syncPaused
-                            status.value = state.copy(totals = reconciled, issue = if (settled) null else state.issue)
+                        status.update { state ->
+                            val existing = state.totals ?: return@update state
+                            val reconciled = existing.observe(count)
+                            if (reconciled == existing) {
+                                state
+                            } else {
+                                val settled = reconciled.pending == 0L && !state.syncPaused
+                                state.copy(totals = reconciled, issue = if (settled) null else state.issue)
+                            }
                         }
                     }
             }
@@ -168,10 +205,10 @@ internal class ClickSync(
                 source.collect { signal ->
                     if (owner != session.clickOwner()) throw CancellationException()
                     if (signal != TouchSignal.Down) {
-                        status.value = status.value.copy(phase = signal)
+                        status.update { it.copy(phase = signal) }
                         if (signal == TouchSignal.Paused) save()
                     } else if (status.value.countsTouchesFor(owner.uid)) {
-                        totals = totals.touch()
+                        updateTotals(ClickTotals::touch)
                         presses.tryEmit(owner)
                     }
                 }
@@ -181,7 +218,7 @@ internal class ClickSync(
         }
 
         /** Coalesce ordinary writes; preflight, pause and teardown use this same ordered path. */
-        suspend fun save() = saving.withLock {
+        suspend fun save() = storeMutex.withLock {
             val current = status.value.totals ?: return@withLock
             if (current == saved) return@withLock
             store.save(owner.uid, current)
@@ -204,7 +241,7 @@ internal class ClickSync(
                         reportWhileReady(resuming)
                     }
             } catch (stopped: ClickReportingStopped) {
-                status.value = status.value.copy(online = false, syncPaused = true, issue = stopped.reason)
+                status.update { it.copy(online = false, syncPaused = true, issue = stopped.reason) }
                 save()
             }
         }
@@ -214,7 +251,7 @@ internal class ClickSync(
             var waitForFirstInterval = resuming
             try {
                 links(owner).collectLatest { link ->
-                    status.value = status.value.copy(online = link != null)
+                    status.update { it.copy(online = link != null) }
                     if (link == null) return@collectLatest
                     // Long locks release the lobby. A new handshake is not an extra reporting tick.
                     if (waitForFirstInterval) {
@@ -227,7 +264,7 @@ internal class ClickSync(
                     }
                 }
             } finally {
-                status.value = status.value.copy(online = false)
+                status.update { it.copy(online = false) }
             }
         }
 
@@ -238,7 +275,7 @@ internal class ClickSync(
             val before = totals.observe(base)
             if (!before.canReport) return
             var submitted = false
-            status.value = status.value.copy(reporting = true, totals = before.sending(), issue = null)
+            status.update { it.copy(reporting = true, totals = before.sending(), issue = null) }
             try {
                 save()
                 currentCoroutineContext().ensureActive()
@@ -249,7 +286,7 @@ internal class ClickSync(
                 when (result) {
                     is ApiResult.Success -> {
                         limited = 0
-                        totals = totals.acknowledge(before.gross)
+                        updateTotals { it.acknowledge(before.gross) }
                         session.acknowledgeClicks(owner, before.gross)
                     }
                     is ApiResult.Failure -> failed(before, result.error)
@@ -257,13 +294,13 @@ internal class ClickSync(
                 save()
             } finally {
                 if (!submitted) release(before)
-                status.value = status.value.copy(reporting = false)
+                status.update { it.copy(reporting = false) }
             }
         }
 
         /** A non-auth ACK such as 80013 says nothing about ROOT or Shizuku authorization. */
         private suspend fun failed(before: ClickTotals, error: ApiError) {
-            status.value = status.value.copy(issue = error.displayText())
+            status.update { it.copy(issue = error.displayText()) }
             if (error.isAuthFailure) {
                 release(before)
                 session.invalidateClickOwner(owner)
@@ -286,7 +323,9 @@ internal class ClickSync(
 
         /** A definite rejection releases only this attempt, not an earlier ambiguous delivery. */
         private fun release(before: ClickTotals) {
-            totals = totals.copy(attempted = before.attempted.takeIf { it > totals.confirmed } ?: 0)
+            updateTotals { current ->
+                current.copy(attempted = before.attempted.takeIf { it > current.confirmed } ?: 0)
+            }
         }
     }
 

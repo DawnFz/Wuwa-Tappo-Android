@@ -8,17 +8,27 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.ogay.wta.R
 import cn.ogay.wta.app.MainViewModel
 import cn.ogay.wta.core.media.ImageStore
+import cn.ogay.wta.core.model.ChestPanelState
 import cn.ogay.wta.core.model.PresetEntry
 import cn.ogay.wta.core.ui.RemoteImageLoader
 import cn.ogay.wta.databinding.PageBagBinding
+import cn.ogay.wta.feature.common.ChestRewardDialog
 import cn.ogay.wta.feature.common.CollectionItemDialog
 import cn.ogay.wta.feature.common.PresetActionDialog
 import cn.ogay.wta.feature.common.TappoConfirmDialog
 import cn.ogay.wta.feature.common.observeVisiblePage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
  * Owns the bag RecyclerView, its dynamic preset grid and the item/preset
@@ -31,9 +41,20 @@ class BagPageController(
     private val viewModel: MainViewModel,
     imageStore: ImageStore,
     visible: Flow<Boolean>,
+    private val chestSnapshot: () -> ChestPanelState = { ChestPanelState.initial() },
+    private val chestEvents: Flow<Any?> = emptyFlow(),
+    private val onEnsureChestClock: suspend (Boolean) -> Unit = {},
+    private val autoOpenChest: Flow<Boolean> = flowOf(false),
 ) {
     private val scope = activity.lifecycleScope
     private val imageLoader = RemoteImageLoader(imageStore, scope)
+    private val chestState = MutableStateFlow(chestSnapshot())
+    private val autoOpenState = MutableStateFlow(false)
+    private val chestRewardDialog = ChestRewardDialog(
+        activity = activity,
+        imageLoader = imageLoader,
+        onDismissed = viewModel::dismissChestReward,
+    )
     private val itemDialog = CollectionItemDialog(
         activity = activity,
         imageLoader = imageLoader,
@@ -60,6 +81,15 @@ class BagPageController(
         onSlotClick = ::openSlot,
         onRemoveEmote = viewModel::removeEmote,
         onSwapEmotes = viewModel::swapEmotes,
+        chestState = chestState,
+        autoOpenChest = autoOpenState,
+        onOpenChest = viewModel::openChest,
+        onRetryChestClock = {
+            scope.launch {
+                onEnsureChestClock(true)
+                chestState.value = chestSnapshot()
+            }
+        },
     )
 
     init {
@@ -75,15 +105,51 @@ class BagPageController(
         (binding.bagRecycler.itemAnimator as? androidx.recyclerview.widget.SimpleItemAnimator)?.supportsChangeAnimations = false
         activity.observeVisiblePage(visible) {
             try {
-                combine(
-                    viewModel.profile, viewModel.catalogIndex, viewModel.collectionState,
-                    viewModel.bagQuery, viewModel.selectedPresetId,
-                ) { profile, index, state, query, selected ->
-                    BagRowBuilder.build(profile, index, state, query, selected)
-                }.flowOn(Dispatchers.Default).collect { rows -> adapter.submitList(rows, ::revealSlot) }
+                kotlinx.coroutines.coroutineScope {
+                    launch {
+                        onEnsureChestClock(false)
+                        chestState.value = chestSnapshot()
+                    }
+                    launch {
+                        chestState.value = chestSnapshot()
+                        chestEvents.collect {
+                            chestState.value = chestSnapshot()
+                        }
+                    }
+                    launch {
+                        autoOpenChest.collect { autoOpenState.value = it }
+                    }
+                    launch {
+                        chestState
+                            .map { it.left.remainingMs > 0L || it.right.remainingMs > 0L }
+                            .distinctUntilChanged()
+                            .collectLatest { ticking ->
+                                while (ticking) {
+                                    delay(1_000L)
+                                    chestState.value = chestSnapshot()
+                                }
+                            }
+                    }
+                    launch {
+                        viewModel.chestReward.collect { reward ->
+                            if (reward == null) {
+                                chestRewardDialog.dismiss()
+                            } else {
+                                chestRewardDialog.show(reward, animate = viewModel.takeChestReveal(reward))
+                            }
+                        }
+                    }
+                    combine(
+                        viewModel.profile, viewModel.catalogIndex, viewModel.collectionState,
+                        viewModel.bagQuery, viewModel.selectedPresetId,
+                    ) { profile, index, state, query, selected ->
+                        BagRowBuilder.build(profile, index, state, query, selected)
+                    }.flowOn(Dispatchers.Default).collect { rows -> adapter.submitList(rows, ::revealSlot) }
+                }
             } finally {
                 // A diff that commits after a tab change must not open the previous page's item dialog.
                 pendingSlot = null
+                chestRewardDialog.dismiss()
             }
         }
     }

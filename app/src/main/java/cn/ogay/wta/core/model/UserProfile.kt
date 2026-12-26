@@ -48,6 +48,12 @@ data class UserProfile(
     @SerialName("total_click_consume")
     @Serializable(with = FlexibleLongSerializer::class)
     val totalClickConsume: Long? = null,
+    @SerialName("left_treasure_chest")
+    @Serializable(with = FlexibleLongSerializer::class)
+    val leftTreasureChest: Long? = null,
+    @SerialName("right_treasure_chest")
+    @Serializable(with = FlexibleLongSerializer::class)
+    val rightTreasureChest: Long? = null,
 ) {
     val displayName: String
         get() = nickname.takeIf { it.isNotBlank() } ?: playerId.takeIf { it.isNotBlank() } ?: "玩家"
@@ -68,5 +74,7 @@ data class UserProfile(
         if (previous == null) this else copy(
             totalClickCount = totalClickCount ?: previous.totalClickCount,
             totalClickConsume = totalClickConsume ?: previous.totalClickConsume,
+            leftTreasureChest = leftTreasureChest ?: previous.leftTreasureChest,
+            rightTreasureChest = rightTreasureChest ?: previous.rightTreasureChest,
         )
 }

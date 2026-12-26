@@ -11,6 +11,7 @@ object OverlayWindowSupport {
     const val TITLE_PET = "WtaPet"
     const val TITLE_MENU = "WtaPetMenu"
     const val TITLE_BUBBLE = "WtaPetBubble"
+    const val TITLE_CHEST_REWARD = "WtaPetChestReward"
     const val TITLE_ROOM_PET_PREFIX = "WtaRoomPet"
     const val TITLE_ROOM_BUBBLE_PREFIX = "WtaRoomPetBubble"
 

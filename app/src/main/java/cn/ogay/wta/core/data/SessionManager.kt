@@ -79,6 +79,29 @@ class SessionManager(
         profileSnapshot = profileSnapshot?.copy(profile = updated)
     }
 
+    /** Apply a confirmed chest open atomically to the cached profile for this login owner. */
+    internal suspend fun applyChestOpen(
+        owner: ClickOwner,
+        gross: Long,
+        clickConsume: Long,
+        leftNextTimeMs: Long?,
+        rightNextTimeMs: Long?,
+    ) = mutex.withLock {
+        if (owner != clickOwner()) return@withLock
+        val current = _profile.value ?: return@withLock
+        val nextTotal = maxOf(current.totalClickCount ?: 0L, gross)
+        val nextConsume = ((current.totalClickConsume ?: 0L).coerceAtLeast(0L) + clickConsume.coerceAtLeast(0L))
+            .coerceAtMost(MAX_CLICK_TOTAL)
+        val updated = current.copy(
+            totalClickCount = nextTotal,
+            totalClickConsume = nextConsume,
+            leftTreasureChest = leftNextTimeMs ?: current.leftTreasureChest,
+            rightTreasureChest = rightNextTimeMs ?: current.rightTreasureChest,
+        )
+        _profile.value = updated
+        profileSnapshot = profileSnapshot?.copy(profile = updated)
+    }
+
     /** A delayed authentication error on an old socket must not log the next account out. */
     internal suspend fun invalidateClickOwner(owner: ClickOwner) = mutex.withLock {
         if (owner != clickOwner()) return@withLock

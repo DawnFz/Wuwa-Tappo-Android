@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -28,13 +30,55 @@ class AppSettingsStore internal constructor(private val dataStore: DataStore<Pre
         .map { preferences -> preferences[Keys.HIDE_TASK_CARD] ?: false }
         .distinctUntilChanged()
 
+    val autoOpenChest: Flow<Boolean> = dataStore.data
+        .catch { error ->
+            if (error is IOException) emit(emptyPreferences()) else throw error
+        }
+        .map { preferences -> preferences[Keys.AUTO_OPEN_CHEST] ?: false }
+        .distinctUntilChanged()
+
+    val lastUpdateCheckMs: Flow<Long> = dataStore.data
+        .catch { error ->
+            if (error is IOException) emit(emptyPreferences()) else throw error
+        }
+        .map { preferences -> preferences[Keys.UPDATE_LAST_CHECK_MS] ?: 0L }
+        .distinctUntilChanged()
+
+    val ignoredUpdateVersion: Flow<String> = dataStore.data
+        .catch { error ->
+            if (error is IOException) emit(emptyPreferences()) else throw error
+        }
+        .map { preferences -> preferences[Keys.UPDATE_IGNORED_VERSION].orEmpty() }
+        .distinctUntilChanged()
+
     suspend fun setHideTaskCard(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[Keys.HIDE_TASK_CARD] = enabled
         }
     }
 
+    suspend fun setAutoOpenChest(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[Keys.AUTO_OPEN_CHEST] = enabled
+        }
+    }
+
+    suspend fun setLastUpdateCheckMs(epochMs: Long) {
+        dataStore.edit { preferences ->
+            preferences[Keys.UPDATE_LAST_CHECK_MS] = epochMs.coerceAtLeast(0L)
+        }
+    }
+
+    suspend fun setIgnoredUpdateVersion(version: String) {
+        dataStore.edit { preferences ->
+            preferences[Keys.UPDATE_IGNORED_VERSION] = version.trim()
+        }
+    }
+
     private object Keys {
         val HIDE_TASK_CARD = booleanPreferencesKey("hide_task_card")
+        val AUTO_OPEN_CHEST = booleanPreferencesKey("auto_open_chest")
+        val UPDATE_LAST_CHECK_MS = longPreferencesKey("update_last_check_ms")
+        val UPDATE_IGNORED_VERSION = stringPreferencesKey("update_ignored_version")
     }
 }

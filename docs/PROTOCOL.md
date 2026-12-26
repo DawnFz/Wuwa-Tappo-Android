@@ -16,7 +16,7 @@
 | --- | --- | --- | --- |
 | POST | `/api/auth/uid-send-code` | 无 | `{"playerId": <long>}`，发送游戏内邮箱验证码 |
 | POST | `/api/auth/uid-login` | 无 | `{"playerId": <long>, "code": <int>}`，返回 Token 与过期时间 |
-| GET | `/api/frontend/user/me` | Session | 获取玩家资料、外观、所在房间及点击累计/消费字段 |
+| GET | `/api/frontend/user/me` | Session | 获取玩家资料、外观、所在房间、点击累计/消费及左右宝箱冷却时间戳（`left_treasure_chest` / `right_treasure_chest`） |
 | GET | `/api/frontend/user/renew-token` | 显式 Token | 续期 Token，返回新的过期时间 |
 | PUT | `/api/frontend/user/me/appearance` | Session | 提交角色/配件/表情，返回更新后的完整 profile |
 | POST | `/api/frontend/bags/list` | Session | 背包列表 |
@@ -28,6 +28,7 @@
 | POST | `/api/frontend/assets/favorites/cancel` | Session | `{"asset_id": <int>}`，取消收藏 |
 | POST | `/api/frontend/assets/synthesis` | Session | `{"asset_ids": [...]}`，升阶合成 |
 | POST | `/api/frontend/assets/synthesis/same-level` | Session | `{"asset_ids": [...]}`，平阶合成 |
+| POST | `/api/frontend/chests/open` | Session | `{"place": "left" \| "right", "click_num": <gross>}`，开启宝箱（不自动重试） |
 | POST | `/api/frontend/redeems/use` | Session | `{"code": "<兑换码>"}`，兑换码 |
 | POST | `/api/frontend/rooms` | Session | 创建房间，返回房号 |
 | POST | `/api/frontend/rooms/join` | Session | `{"room_no": "<房号>"}`，加入房间 |
@@ -36,7 +37,7 @@
 
 公开目录与素材（未认证请求）：
 
-- `/api/common/activity-config`：活动配置与素材主机地址。
+- `/api/common/activity-config`：活动配置、素材主机地址与服务器时间（`server_time`，毫秒时间戳）。
 - `/api/common/atlas`：图鉴、套装与外观元数据。
 - 配置主机下的 `app/json-host/appearance_asset_host.json` 与 `app/json-host/dict_host.json` 提供外观与字典地址，之后经 `PublicJsonClient` 拉取公开 JSON（不带认证头）。
 
@@ -44,6 +45,7 @@
 
 - 认证失败码：`10002`、`10003`、`90002`，不重试，并直接使当前登录失效。
 - 限流码：`10007`（实测为 HTTP 403 + `10007 / Access forbidden`）及 HTTP 429，透传原始错误码和信息。
+- 宝箱业务码：`70003`（客户端点击数异常）、`70004`（暂无可开启的宝箱）、`70005`（剩余点击数不足）、`70006`（宝箱冷却中）、`70008`（活动未开始）。开箱提交累计点击总数 `click_num`（含本机待上报点击），返回 `asset_id`、`asset_name`、`asset_type`、`rarity_type`、`click_consume` 及可选 `left_next_time` / `right_next_time`（缺失时按 30 分钟本地单调冷却兜底）；每次开箱消耗 `1000` 可用点击，悬浮窗仅在可用点击 ≥ `2000` 时允许同时显示两个宝箱位。
 - `RetryPolicy` 默认最多 3 次尝试：网络/超时/瞬时错误基础退避 750ms，限流基础退避 5000ms，指数增长且单次封顶 20s；仅作用于标记为 `retryable` 的调用，不对未知业务错误、认证错误或非瞬时写错误自动重试。
 - 写操作经共享 `WriteGate` 串行化；结果未知的非幂等写操作不盲目重试。
 

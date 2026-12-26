@@ -27,12 +27,14 @@ class KuroCatalogRemoteSource(
     private val publicJsonClient: PublicJsonClient,
     private val parser: CatalogParser = CatalogParser(),
     private val clock: () -> Long = System::currentTimeMillis,
+    private val onServerTime: (Long) -> Unit = {},
 ) : CatalogRemoteSource {
     override suspend fun fetch(): ApiResult<Catalog> {
         val config = when (val result = apiObject(PATH_CONFIG)) {
             is ApiResult.Failure -> return result
             is ApiResult.Success -> result.value
         }
+        ServerClock.parseServerTime(config)?.let(onServerTime)
         val assetsHost = config.stringField("assets_host")
             ?: return ApiResult.Failure(parseFailure("活动配置缺少资源域名"))
 

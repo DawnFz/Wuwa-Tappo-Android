@@ -44,7 +44,9 @@ app/src/main/java/cn/ogay/wta/
 
 - `core/network/ApiClient` 统一发送 HTTP 请求并解析 `{code, message, data}` 信封，保留服务端 `code`、`message` 和请求标识，不用本地文案覆盖未知业务码。`HeaderInterceptor` 仅向配置的 API origin 附加 `Authorization: Bearer <token>`，CDN 与公开请求不携带账号 Token；PC 浏览器风格头默认关闭。
 - 公开目录走 `PublicJsonClient`，账号接口走 `ApiClient`。写操作共享 `WriteGate` 串行执行；外观 `PUT` 返回完整 profile，`SessionManager.replaceProfileAfterWrite` 直接更新缓存，不额外请求 `/user/me`。
-- `CatalogRepository` 拉取活动配置、图鉴与外观/字典映射，构建 `CatalogIndex`（角色、系列、稀有度、物品信息），提供文件缓存与自动/手动刷新冷却。`CollectionRepository` 管理背包、预设、收藏、合成和兑换，并按账号保存新物品提示。
+- `CatalogRepository` 拉取活动配置、图鉴与外观/字典映射，构建 `CatalogIndex`（角色、系列、稀有度、物品信息），提供文件缓存与自动/手动刷新冷却。`ServerClock` 以 `/api/common/activity-config` 的 `server_time` 配合单调时钟维护服务器时间锚点。`CollectionRepository` 管理背包、预设、收藏、合成和兑换，并按账号保存新物品提示。
+- `ChestRepository` 与 `ChestRules` 管理左右宝箱状态、本地单调冷却、开启与奖励解析；开箱时先推进 `ClickSync` 外部确认水位再更新 `SessionManager` 资料，防止并发触摸重复计入。`AutoChestOpener` 在进程级按需运行（默认关闭，开启前二次确认），锁屏期间借助 `AlarmManager.setAndAllowWhileIdle`（`AutoChestAlarmReceiver`）与 `5~30s` 随机延迟尽量定时唤醒，重启/覆盖安装后经 `PetOverlayBootReceiver` 补设闹钟，遇限流与错误指数退避，无需 `Service`、前台通知或额外权限。
+- `AppUpdateChecker` 与 `AppUpdateRules` 经 `PublicJsonClient`（不携带账号 Token）优先请求 `https://wta.ogay.cn/update`（Cloudflare Worker 边缘缓存）并回退 GitHub Releases API；仅做版本检测与原生 `Spannable` 更新日志弹窗，点击跳转系统浏览器，不提供内置 APK 下载。
 - `AppearanceRepository` 通过 `AppearanceRules` 过滤不兼容表情（切换角色时只保留通用或目标角色表情，最多 5 个），并通过 `OutfitRandomizer` 支持整套/角色/配件随机换装。
 - `SynthesisRules` 集中定义升阶 10 材料、平阶 5 材料、收藏保护及按品类/稀有度分组的校验规则。
 - `ImageStore` 负责远程图片采样解码与内存/磁盘缓存；`RemoteImageLoader` 绑定目标 View，避免主线程解码与重复请求。
@@ -66,8 +68,9 @@ app/src/main/java/cn/ogay/wta/
 
 - `overlay/PetOverlays` 管理两组窗口：`PetOverlay`（自己）和 `RoomPetOverlay`（房间成员），均使用 `WindowManager` + `TYPE_APPLICATION_OVERLAY`，没有 `Service`、前台服务或通知，进程结束即释放。`PetOverlayBootReceiver` 在用户启用“开机恢复”且已授予悬浮窗权限时尝试恢复自桌宠。
 - 锁屏或息屏时隐藏窗口并暂停计数与新上报，解锁后恢复；权限丢失即关闭对应窗口。`MainActivity.onResume` 会补启已启用的窗口。
-- 自己桌宠的配置（`PetOverlayStore`）包含开关、点击穿透、防烧屏微移（默认开启，同样作用于成员桌宠）、大小、不透明度、横竖屏位置、随机表情概率、随机换装模式、轮换偏好与开机恢复；尺寸与位置由 `PetOverlayGeometry` 按安全区和方向归一化计算，微移轨迹与平滑过渡由 `BurnInShift` / `WindowGlide` 管理且不改写保存位置。
-- 点击穿透采用单窗方案且仅作用于自己的桌宠：开启穿透时桌宠与表情气泡共窗，避免显隐气泡时改变整个窗口透明度；实际窗口 alpha 受系统 `InputManager.maximumObscuringOpacityForTouch`（缺失时回退 `0.8f`）限制，但不覆盖用户保存的不透明度。非穿透时表情气泡使用独立窗口。
+- 自己桌宠的配置（`PetOverlayStore`）包含开关、点击穿透、防烧屏微移（默认开启，同样作用于成员桌宠）、悬浮窗总是显示宝箱倒计时、大小、不透明度、横竖屏位置、随机表情概率、随机换装模式、轮换偏好与开机恢复；尺寸与位置由 `PetOverlayGeometry` 按安全区和方向归一化计算，微移轨迹与平滑过渡由 `BurnInShift` / `WindowGlide` 管理且不改写保存位置。
+- 点击穿透采用单窗方案且仅作用于自己的桌宠：开启穿透时桌宠与表情气泡/宝箱奖励气泡共窗，避免显隐气泡时改变整个窗口透明度；实际窗口 alpha 受系统 `InputManager.maximumObscuringOpacityForTouch`（缺失时回退 `0.8f`）限制，但不覆盖用户保存的不透明度。非穿透时表情气泡与宝箱奖励气泡使用独立窗口。
+- 背包页头部提供宝箱状态栏（`ChestSlotView` 圆角矩形周界进度）与开箱奖励弹窗；自桌宠悬浮窗通过 `PetChestBadges` 在底栏下方绘制紧凑宝箱条（非穿透时可点击开启），奖励气泡由 `ChestRewardBubbleView` 承载。
 - 成员桌宠始终可触摸、可拖动，受“仅显示自己”和逐成员显示开关控制；位置按方向与 `uid` 持久化，退房时清理。
 
 ### 权限与输入
@@ -82,8 +85,8 @@ app/src/main/java/cn/ogay/wta/
 | 位置 | 内容 |
 | --- | --- |
 | DataStore `wta_session` | 当前/缓存 Token、玩家 ID、昵称、过期时间、会话版本、记住的触摸账号与方式 |
-| DataStore `wta_app_settings` | 应用通用偏好：后台卡片隐藏 |
-| DataStore `wta_pet_overlay` | 自桌宠开关、大小、不透明度、穿透、防烧屏微移、位置、表情概率、随机换装/轮换偏好 |
+| DataStore `wta_app_settings` | 应用通用偏好：后台卡片隐藏、自动开宝箱、更新检测时间与忽略版本 |
+| DataStore `wta_pet_overlay` | 自桌宠开关、大小、不透明度、穿透、防烧屏微移、总是显示宝箱倒计时、位置、表情概率、随机换装/轮换偏好 |
 | DataStore `wta_room_overlay` | 房间“仅显示自己”、隐藏成员 uid、按方向和 uid 保存的成员窗口位置 |
 | DataStore `wta_room_history` | 按账号保存的最近房号与置顶项（默认关闭记录） |
 | DataStore `wta_bag_notices` | 按账号保存的已见物品、未读提示与换角提醒选择 |

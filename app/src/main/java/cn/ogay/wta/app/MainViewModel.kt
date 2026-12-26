@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import cn.ogay.wta.core.data.AppInitializer
 import cn.ogay.wta.core.data.AppearanceRepository
 import cn.ogay.wta.core.data.CatalogRepository
+import cn.ogay.wta.core.data.ChestRules
 import cn.ogay.wta.core.data.CollectionRepository
 import cn.ogay.wta.core.data.InitializationState
 import cn.ogay.wta.core.data.OutfitRandomizer
@@ -18,6 +19,8 @@ import cn.ogay.wta.core.data.writeOutcomeUnknown
 import cn.ogay.wta.core.data.outfit
 import cn.ogay.wta.core.model.AppearanceSelection
 import cn.ogay.wta.core.model.AssetType
+import cn.ogay.wta.core.model.ChestPlace
+import cn.ogay.wta.core.model.ChestReward
 import cn.ogay.wta.core.model.CollectionCardModel
 import cn.ogay.wta.core.model.OutfitMode
 import cn.ogay.wta.core.model.PresetEntry
@@ -50,6 +53,7 @@ class MainViewModel(
     catalogRepository: CatalogRepository,
     private val collectionRepository: CollectionRepository,
     private val appearanceRepository: AppearanceRepository,
+    private val openChestAction: (suspend (ChestPlace) -> ApiResult<ChestReward>)? = null,
 ) : ViewModel() {
     val sessionState: StateFlow<SessionState> = sessionManager.state
     val profile = sessionManager.profile
@@ -73,6 +77,9 @@ class MainViewModel(
     val synthesisResult: StateFlow<SynthesisResult?> = _synthesisResult.asStateFlow()
     private val _synthesisRunning = MutableStateFlow(false)
     val synthesisRunning: StateFlow<Boolean> = _synthesisRunning.asStateFlow()
+    private var pendingChestReveal: ChestReward? = null
+    private val _chestReward = MutableStateFlow<ChestReward?>(null)
+    val chestReward: StateFlow<ChestReward?> = _chestReward.asStateFlow()
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
@@ -90,6 +97,7 @@ class MainViewModel(
             profile.map { it?.id }.distinctUntilChanged().drop(1).collect {
                 synthesisDraft = SynthesisDraft()
                 clearSynthesisResult()
+                dismissChestReward()
             }
         }
         if (sessionManager.state.value is SessionState.SignedIn) {
@@ -355,6 +363,36 @@ class MainViewModel(
         _synthesisResult.value = null
     }
 
+    fun openChest(place: ChestPlace) {
+        val action = openChestAction ?: return
+        val accountId = profile.value?.id ?: return
+        launchAction {
+            when (val result = action(place)) {
+                is ApiResult.Success -> {
+                    if (profile.value?.id != accountId) return@launchAction null
+                    pendingChestReveal = result.value
+                    _chestReward.value = result.value
+                    null
+                }
+                is ApiResult.Failure -> {
+                    _messages.tryEmit(ChestRules.formatError(result.error))
+                    null
+                }
+            }
+        }
+    }
+
+    fun takeChestReveal(reward: ChestReward): Boolean {
+        if (pendingChestReveal !== reward) return false
+        pendingChestReveal = null
+        return true
+    }
+
+    fun dismissChestReward() {
+        pendingChestReveal = null
+        _chestReward.value = null
+    }
+
     /** Only acknowledge a successful refresh; the old inventory remains visible on failure. */
     fun refreshBags() {
         launchAction {
@@ -412,6 +450,7 @@ class MainViewModel(
         private val catalogRepository: CatalogRepository,
         private val collectionRepository: CollectionRepository,
         private val appearanceRepository: AppearanceRepository,
+        private val openChestAction: (suspend (ChestPlace) -> ApiResult<ChestReward>)? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -422,6 +461,7 @@ class MainViewModel(
                 catalogRepository = catalogRepository,
                 collectionRepository = collectionRepository,
                 appearanceRepository = appearanceRepository,
+                openChestAction = openChestAction,
             ) as T
         }
     }

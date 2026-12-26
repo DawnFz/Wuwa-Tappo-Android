@@ -47,14 +47,22 @@ class PetOverlayStoreTest {
         assertTrue(before.enabled && before.clickThrough && before.restoreOnBoot && before.burnInShift)
         assertEquals(OutfitMode.FULL, before.outfitMode)
         assertFalse(before.rotateLocally)
+        assertFalse(before.alwaysShowChest)
         assertEquals(0, before.tapEmotePercent)
         assertEquals(76, before.opacityPercent)
         assertEquals(.25f, before.xFraction, 0f)
         assertEquals(.5f, before.yFraction, 0f)
         assertEquals(1f, before.landscapeXFraction, 0f)
         assertEquals(1f, before.landscapeYFraction, 0f)
-        val after = before.copy(restoreOnBoot = false, burnInShift = false, tapEmotePercent = 31, outfitMode = OutfitMode.ACCESSORY,
-            rotateLocally = true, sizePercent = 117)
+        val after = before.copy(
+            restoreOnBoot = false,
+            burnInShift = false,
+            alwaysShowChest = true,
+            tapEmotePercent = 31,
+            outfitMode = OutfitMode.ACCESSORY,
+            rotateLocally = true,
+            sizePercent = 117,
+        )
         overlay.update { after }
         assertEquals(after, PetOverlayStore(store).config.first())
         for ((input, expected) in listOf(80 to 80, 60 to 60, 59 to 60, 151 to 150)) {

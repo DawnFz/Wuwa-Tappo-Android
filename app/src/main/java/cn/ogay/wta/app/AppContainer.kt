@@ -3,11 +3,15 @@ package cn.ogay.wta.app
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import cn.ogay.wta.core.data.AndroidAutoChestAlarmScheduler
 import cn.ogay.wta.core.data.AppInitializer
 import cn.ogay.wta.core.data.AppSettingsStore
+import cn.ogay.wta.core.data.AppUpdateChecker
 import cn.ogay.wta.core.data.AppearanceRepository
+import cn.ogay.wta.core.data.AutoChestOpener
 import cn.ogay.wta.core.data.BagNoticeStore
 import cn.ogay.wta.core.data.CatalogRepository
+import cn.ogay.wta.core.data.ChestRepository
 import cn.ogay.wta.core.data.ClickStore
 import cn.ogay.wta.core.data.ClickSync
 import cn.ogay.wta.core.data.CollectionRepository
@@ -16,12 +20,14 @@ import cn.ogay.wta.core.data.FileCatalogCache
 import cn.ogay.wta.core.data.KuroAppearanceApi
 import cn.ogay.wta.core.data.KuroAuthApi
 import cn.ogay.wta.core.data.KuroCatalogRemoteSource
+import cn.ogay.wta.core.data.KuroChestApi
 import cn.ogay.wta.core.data.KuroCollectionApi
 import cn.ogay.wta.core.data.KuroRoomApi
 import cn.ogay.wta.core.data.PetOverlayStore
 import cn.ogay.wta.core.data.RoomHistoryStore
 import cn.ogay.wta.core.data.RoomManager
 import cn.ogay.wta.core.data.RoomOverlayStore
+import cn.ogay.wta.core.data.ServerClock
 import cn.ogay.wta.core.data.SessionManager
 import cn.ogay.wta.core.data.SessionTokenHolder
 import cn.ogay.wta.core.data.WriteGate
@@ -128,10 +134,12 @@ class AppContainer(
         json = json,
         retryPolicy = retryPolicy,
     )
+    val serverClock = ServerClock(apiClient)
     val catalogRepository = CatalogRepository(
         remote = KuroCatalogRemoteSource(
             apiClient = apiClient,
             publicJsonClient = publicJsonClient,
+            onServerTime = serverClock::record,
         ),
         cache = FileCatalogCache(
             file = File(File(appContext.filesDir, "catalog"), "catalog.json"),
@@ -161,7 +169,14 @@ class AppContainer(
         writeGate = writeGate,
         ioDispatcher = Dispatchers.IO,
     )
-    val appInitializer = AppInitializer(sessionManager, catalogRepository, collectionRepository)
+    val appInitializer = AppInitializer(
+        sessionManager = sessionManager,
+        catalogRepository = catalogRepository,
+        collectionLoader = collectionRepository,
+        syncServerClock = {
+            if (!serverClock.synced.value) serverClock.sync()
+        },
+    )
     val imageStore = ImageStore(
         cacheDir = File(appContext.cacheDir, "images"),
         transport = transport,
@@ -172,6 +187,19 @@ class AppContainer(
     internal val overlays = PetOverlays(appContext, this)
     val petWindows = PetWindowSession()
     val appSettingsStore = AppSettingsStore(appContext)
+    private val updateHttpClient = httpClient.newBuilder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
+        .callTimeout(8, TimeUnit.SECONDS)
+        .build()
+    val appUpdateChecker = AppUpdateChecker(
+        publicJsonClient = PublicJsonClient(
+            transport = OkHttpTransport(updateHttpClient),
+            json = json,
+            retryPolicy = RetryPolicy(maxAttempts = 1),
+        ),
+        appSettingsStore = appSettingsStore,
+    )
     val petOverlayStore = PetOverlayStore(appContext)
     val roomOverlayStore = RoomOverlayStore(appContext)
     val roomManager = RoomManager(
@@ -187,6 +215,26 @@ class AppContainer(
     ).also { it.start() }
 
     internal val clicks = ClickSync(sessionManager, ClickStore(appContext), writeGate, roomManager::clickLinks)
+    internal val chestRepository = ChestRepository(
+        api = KuroChestApi(apiClient),
+        sessionManager = sessionManager,
+        clickSync = clicks,
+        collectionRepository = collectionRepository,
+        serverClock = serverClock,
+        catalogProvider = { catalogRepository.catalog },
+        writeGate = writeGate,
+        ioDispatcher = Dispatchers.IO,
+    )
+    internal val autoChestOpener = AutoChestOpener(
+        scope = appScope,
+        enabled = appSettingsStore.autoOpenChest,
+        unlocked = screen.unlocked,
+        sessionManager = sessionManager,
+        chestRepository = chestRepository,
+        clickState = clicks.state,
+        alarmScheduler = AndroidAutoChestAlarmScheduler(appContext),
+        networkAvailable = ::networkAvailable,
+    ).also { it.start() }
     internal val touchCounting = TouchCounting(
         session = sessionManager,
         clicks = clicks,

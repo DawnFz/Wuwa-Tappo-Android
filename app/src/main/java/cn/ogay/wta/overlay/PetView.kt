@@ -11,6 +11,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import androidx.core.graphics.withSave
+import cn.ogay.wta.core.model.ChestPlace
 import cn.ogay.wta.input.WindowTouches
 import cn.ogay.wta.input.isWindowFingerContact
 import kotlin.math.hypot
@@ -41,11 +42,13 @@ class PetView @JvmOverloads constructor(
         fun onDragMove(rawX: Float, rawY: Float)
         fun onDragEnd()
         fun onSettingsTap() = Unit
+        fun onChestTap(place: ChestPlace) = Unit
     }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val artRect = RectF()
     private val footer = PetFooter(context)
+    private val chestBadges = PetChestBadges(context)
     private val frames = object : PetFrames<Bitmap>() {
         override fun schedule(action: Runnable, delayMs: Long) {
             postDelayed(action, delayMs)
@@ -109,6 +112,11 @@ class PetView @JvmOverloads constructor(
         if (clickText == text) return
         clickText = text
         if (!memberMode) updateCaption()
+    }
+
+    internal fun setChestSlots(left: PetChestSlotUi?, right: PetChestSlotUi?) {
+        val changed = if (memberMode) chestBadges.clear() else chestBadges.update(left, right)
+        if (changed) invalidate()
     }
 
     /** Avoid laying out the default self caption before a member's mode has been selected. */
@@ -185,6 +193,7 @@ class PetView @JvmOverloads constructor(
             } else if (statusText.isNotEmpty()) {
                 footer.drawStatus(this, statusText)
             }
+            if (!memberMode) chestBadges.draw(this)
         }
     }
 
@@ -244,15 +253,20 @@ class PetView @JvmOverloads constructor(
                 if (dragging) {
                     dragging = false
                     listener?.onDragEnd()
-                } else if (isSettingsHit(event.x, event.y)) {
-                    listener?.onSettingsTap()
                 } else {
-                    fingerClick = event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) &&
-                        event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
-                    try {
-                        performClick()
-                    } finally {
-                        fingerClick = false
+                    val chest = if (!memberMode) chestBadges.hitTest(event.x, event.y, width) else null
+                    when {
+                        chest != null -> listener?.onChestTap(chest)
+                        isSettingsHit(event.x, event.y) -> listener?.onSettingsTap()
+                        else -> {
+                            fingerClick = event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) &&
+                                event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
+                            try {
+                                performClick()
+                            } finally {
+                                fingerClick = false
+                            }
+                        }
                     }
                 }
                 return true

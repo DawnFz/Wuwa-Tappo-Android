@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chest_title">宝箱</string>
+    <string name="chest_title_auto">宝箱 · 自动</string>
+    <string name="chest_auto_opened">自动开启宝箱：获得「%1$s」（%2$s）</string>
+    <string name="chest_balance">可用 %1$s / 每次 %2$s</string>
+    <string name="chest_balance_unknown">可用 — / 每次 %1$s</string>
+    <string name="chest_left_title">左侧宝箱</string>
+    <string name="chest_right_title">右侧宝箱</string>
+    <string name="chest_status_syncing">同步时间中…</string>
+    <string name="chest_status_unsynced">点击重试同步</string>
+    <string name="chest_status_opening">开启中…</string>
+    <string name="chest_status_ready">可开启</string>
+    <string name="chest_status_need_clicks">还差 %1$s 次</string>
+    <string name="chest_status_cooldown">冷却 %1$s</string>
+    <string name="chest_reward_new_character">新角色！</string>
+    <string name="chest_reward_new_accessory">新配件！</string>
+    <string name="chest_reward_new_emote">新表情！</string>
+    <string name="chest_reward_new">新获得！</string>
+    <string name="chest_reward_new_short">新</string>
+    <string name="chest_reward_duplicate">重复收集物</string>
+    <string name="chest_reward_obtained">获得收集物！</string>
+    <string name="chest_reward_meta">%1$s · %2$s · 消耗 %3$s 次点击</string>
+    <string name="chest_reward_unknown_name">神秘物品 #%1$d</string>
+    <string name="chest_reward_accept">收下</string>
+    <string name="settings_overlay_always_show_chest">悬浮窗总是显示宝箱倒计时</string>
+    <string name="settings_overlay_always_show_chest_note">可用点击数足够时，冷却中也在桌宠旁显示宝箱倒计时；关闭后仅在可开启时显示。开启点击穿透时仅展示状态，不拦截点击。</string>
+    <string name="settings_auto_open_chest">自动开宝箱</string>
+    <string name="settings_auto_open_chest_note">冷却结束且点击数足够时自动开启，锁屏后尽量继续生效（默认关闭）。</string>
+    <string name="settings_auto_open_chest_confirm_title">开启自动开宝箱</string>
+    <string name="settings_auto_open_chest_confirm_action">开启</string>
+    <string name="settings_auto_open_chest_confirm_message">宝箱冷却结束且点击数足够时，应用会自动帮你开启，锁屏后也会尽量继续生效。\n\n为提高锁屏成功率，建议在系统设置中：\n• 将本应用的电池策略设为「无限制」\n• 允许「自启动」（有需要可在多任务界面锁定后台）\n\n注意事项：\n• 每次开箱会消耗 1,000 次可用点击数\n• 深度息屏或强省电下可能延迟触发，亮屏后会自动补开\n• 长期自动开箱可能触发风控或限流，遇到异常时会自动暂停</string>
+</resources>

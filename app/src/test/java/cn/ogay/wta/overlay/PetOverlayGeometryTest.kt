@@ -1,5 +1,6 @@
 package cn.ogay.wta.overlay
 
+import cn.ogay.wta.core.model.ChestPlace
 import cn.ogay.wta.core.model.PetOverlayConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +30,21 @@ class PetOverlayGeometryTest {
         val larger = PetOverlayGeometry.petSize(PetOverlayConfig(sizePercent = 150), density)
         assertEquals(360, larger.width)
         assertEquals(383, larger.height)
+
+        assertEquals(size, PetOverlayGeometry.selfSize(PetOverlayConfig(sizePercent = 100), density, showChestBar = false))
+        val withChest = PetOverlayGeometry.selfSize(PetOverlayConfig(sizePercent = 100), density, showChestBar = true)
+        assertEquals(240, withChest.width)
+        assertEquals(294, withChest.height)
+
+        val area = PetOverlayGeometry.PixelArea(16, 116, 1064, 2138)
+        val anchor = PetOverlayGeometry.PixelPoint(
+            PetOverlayGeometry.xForFraction(area, withChest.width, 1f),
+            PetOverlayGeometry.yForFraction(area, withChest.height, 1f),
+        )
+        val passThrough = PetOverlayGeometry.selfWindow(anchor, withChest, area, clickThrough = true)
+        assertEquals(withChest.width, passThrough.size.width)
+        assertEquals(anchor.y + withChest.height, passThrough.y + passThrough.size.height)
+        assertTrue(passThrough.y >= area.top)
     }
 
     @Test
@@ -275,5 +291,63 @@ class PetOverlayGeometryTest {
         )
         assertEquals(area.left, clamped.x)
         assertEquals(area.top, clamped.y)
+    }
+
+    @Test
+    fun chestRewardImageSizeScalesWithPetWidth() {
+        assertEquals(94, PetOverlayGeometry.chestRewardImageSize(200))
+        assertEquals(113, PetOverlayGeometry.chestRewardImageSize(240))
+        assertEquals(170, PetOverlayGeometry.chestRewardImageSize(360))
+    }
+
+    @Test
+    fun chestRewardBubbleBiasesToSlotAndShrinksNearTopEdge() {
+        val area = PetOverlayGeometry.PixelArea(16, 116, 1064, 2138)
+        val left = PetOverlayGeometry.chestRewardBubbleWindow(
+            petX = 700, petY = 1200, petWidth = 240, place = ChestPlace.LEFT, area = area,
+        )
+        val right = PetOverlayGeometry.chestRewardBubbleWindow(
+            petX = 700, petY = 1200, petWidth = 240, place = ChestPlace.RIGHT, area = area,
+        )
+        assertTrue(left.x < right.x)
+        assertEquals(left.y, right.y)
+        assertEquals(left.width, right.width)
+        assertEquals(left.height, right.height)
+        assertEquals(112.8f, left.imageSize, 0.01f)
+        assertEquals(115.2f, left.rise, 0.01f)
+
+        val nearTop = PetOverlayGeometry.chestRewardBubbleWindow(
+            petX = 500, petY = 116, petWidth = 200, place = ChestPlace.RIGHT, area = area,
+        )
+        assertEquals(area.top, nearTop.y)
+        assertTrue(nearTop.rise < PetOverlayGeometry.CHEST_REWARD_MAX_RISE)
+        assertTrue(nearTop.x >= area.left && nearTop.x + nearTop.width <= area.right)
+    }
+
+    @Test
+    fun passThroughContainsBothChestRewardBubbles() {
+        for (percent in 60..150) for (density in listOf(1f, 2.625f, 3.5f)) {
+            val config = PetOverlayConfig(sizePercent = percent, clickThrough = true)
+            val pet = PetOverlayGeometry.selfSize(config, density, showChestBar = true)
+            for (area in listOf(
+                PetOverlayGeometry.PixelArea(22, 95, 1100, 2350),
+                PetOverlayGeometry.PixelArea(120, 33, 2350, 1030),
+            )) {
+                for (fraction in listOf(0f, 0.5f, 1f)) {
+                    val anchor = PetOverlayGeometry.PixelPoint(
+                        PetOverlayGeometry.xForFraction(area, pet.width, fraction),
+                        PetOverlayGeometry.yForFraction(area, pet.height, fraction),
+                    )
+                    val frame = PetOverlayGeometry.selfWindow(anchor, pet, area, clickThrough = true)
+                    for (place in ChestPlace.entries) {
+                        val bubble = PetOverlayGeometry.chestRewardBubbleWindow(
+                            anchor.x, anchor.y, pet.width, place, area,
+                        )
+                        assertTrue(bubble.x >= frame.x && bubble.x + bubble.width <= frame.x + frame.size.width)
+                        assertTrue(bubble.y >= frame.y && bubble.y + bubble.height <= frame.y + frame.size.height)
+                    }
+                }
+            }
+        }
     }
 }

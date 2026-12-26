@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 
@@ -34,9 +35,9 @@ internal class SelfPetSurface @JvmOverloads constructor(
         if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) pet.dispatchTouchEvent(event)
         else super.dispatchTouchEvent(event)
 
-    /** Position the existing animation in window-local coordinates without moving the system window. */
-    fun placeEmote(
-        view: EmoteBubbleView,
+    /** Position a floating emote or chest reward bubble in window-local coordinates without moving the system window. */
+    fun placeBubble(
+        view: View,
         bubble: PetOverlayGeometry.EmoteBubbleWindow,
         window: WindowManager.LayoutParams,
     ) {

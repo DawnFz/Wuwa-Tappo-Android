@@ -1,5 +1,6 @@
 package cn.ogay.wta.overlay
 
+import cn.ogay.wta.core.model.ChestPlace
 import cn.ogay.wta.core.model.PetOverlayConfig
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -14,6 +15,7 @@ object PetOverlayGeometry {
     const val SELF_REFERENCE_WIDTH = ART_SIZE
     const val MEMBER_REFERENCE_WIDTH = ART_SIZE
     const val REFERENCE_HEIGHT = 213f
+    const val CHEST_BAR_EXTRA_HEIGHT = 32f
     private const val OLD_EDGE_DP = 8f
     private const val OLD_RIGHT_PADDING = 48f
     const val EMOTE_MAX_SCALE = 1.08f
@@ -21,6 +23,12 @@ object PetOverlayGeometry {
     const val EMOTE_MAX_RISE = 102f
     const val EMOTE_CENTER_X = 100f
     const val EMOTE_CENTER_Y = 116f
+    const val CHEST_REWARD_MAX_SCALE = 1.06f
+    const val CHEST_REWARD_REFERENCE_SIZE = 94f
+    const val CHEST_REWARD_MAX_RISE = 96f
+    const val CHEST_REWARD_CENTER_X = 100f
+    const val CHEST_REWARD_CENTER_Y = 78f
+    const val CHEST_REWARD_SIDE_OFFSET_X = 24f
     const val MENU_REFERENCE_WIDTH = 120f
     const val MENU_REFERENCE_HEIGHT = 213f
     const val MENU_LEFT_OFFSET = 28f
@@ -48,6 +56,14 @@ object PetOverlayGeometry {
     /** Both footers end at x=200. Keep the art scale without the old empty right-hand strip. */
     fun petSize(config: PetOverlayConfig, density: Float): PixelSize = memberSize(config.sizePercent, density)
 
+    /** Expands only the self window height when the footer-docked chest bar is shown. */
+    fun selfSize(config: PetOverlayConfig, density: Float, showChestBar: Boolean): PixelSize {
+        val base = petSize(config, density)
+        if (!showChestBar) return base
+        val extra = (base.width * CHEST_BAR_EXTRA_HEIGHT / ART_SIZE).roundToInt().coerceAtLeast(1)
+        return PixelSize(base.width, base.height + extra)
+    }
+
     /** Share the unrounded artwork size between sizing and edge calculations. */
     private fun artDp(sizePercent: Int): Float = BASE_MIN_DP * sizePercent / 100f
 
@@ -64,6 +80,10 @@ object PetOverlayGeometry {
         return ceil(size).toInt().coerceAtLeast(1)
     }
 
+    /** Image load size for a chest reward: 94 reference units relative to the self pet width. */
+    fun chestRewardImageSize(petWidth: Int): Int =
+        ceil(CHEST_REWARD_REFERENCE_SIZE * petWidth.coerceAtLeast(1) / SELF_REFERENCE_WIDTH).toInt().coerceAtLeast(1)
+
     /**
      * The emote starts around the pet's upper body and floats up by up to 102
      * reference units while scaling 1.0 -> 1.08. The window is sized to hold
@@ -78,17 +98,63 @@ object PetOverlayGeometry {
         offsetX: Float,
         offsetY: Float,
         area: PixelArea,
+    ): EmoteBubbleWindow = floatingBubbleWindow(
+        petX = petX,
+        petY = petY,
+        petWidth = petWidth,
+        referenceWidth = if (member) MEMBER_REFERENCE_WIDTH else SELF_REFERENCE_WIDTH,
+        referenceSize = EMOTE_REFERENCE_SIZE,
+        maxScale = EMOTE_MAX_SCALE,
+        maxRise = EMOTE_MAX_RISE,
+        centerXRef = EMOTE_CENTER_X + offsetX,
+        centerYRef = EMOTE_CENTER_Y + offsetY,
+        area = area,
+    )
+
+    /** Minimal chest reward bubble sharing the emote flight math, biased toward the opened slot. */
+    fun chestRewardBubbleWindow(
+        petX: Int,
+        petY: Int,
+        petWidth: Int,
+        place: ChestPlace,
+        area: PixelArea,
     ): EmoteBubbleWindow {
-        val referenceWidth = if (member) MEMBER_REFERENCE_WIDTH else SELF_REFERENCE_WIDTH
+        val offsetX = if (place == ChestPlace.LEFT) -CHEST_REWARD_SIDE_OFFSET_X else CHEST_REWARD_SIDE_OFFSET_X
+        return floatingBubbleWindow(
+            petX = petX,
+            petY = petY,
+            petWidth = petWidth,
+            referenceWidth = SELF_REFERENCE_WIDTH,
+            referenceSize = CHEST_REWARD_REFERENCE_SIZE,
+            maxScale = CHEST_REWARD_MAX_SCALE,
+            maxRise = CHEST_REWARD_MAX_RISE,
+            centerXRef = CHEST_REWARD_CENTER_X + offsetX,
+            centerYRef = CHEST_REWARD_CENTER_Y,
+            area = area,
+        )
+    }
+
+    private fun floatingBubbleWindow(
+        petX: Int,
+        petY: Int,
+        petWidth: Int,
+        referenceWidth: Float,
+        referenceSize: Float,
+        maxScale: Float,
+        maxRise: Float,
+        centerXRef: Float,
+        centerYRef: Float,
+        area: PixelArea,
+    ): EmoteBubbleWindow {
         val scale = petWidth.coerceAtLeast(1) / referenceWidth
-        val imageSize = EMOTE_REFERENCE_SIZE * scale
-        val maxSize = imageSize * EMOTE_MAX_SCALE
-        val centerX = petX + (EMOTE_CENTER_X + offsetX) * scale
-        val centerY = petY + (EMOTE_CENTER_Y + offsetY) * scale
+        val imageSize = referenceSize * scale
+        val maxSize = imageSize * maxScale
+        val centerX = petX + centerXRef * scale
+        val centerY = petY + centerYRef * scale
         val width = ceil(maxSize).toInt().coerceAtLeast(1)
         val halfMax = maxSize / 2f
         val availableAbove = (centerY - halfMax - area.top).coerceAtLeast(0f)
-        val rise = (EMOTE_MAX_RISE * scale).coerceAtMost(availableAbove)
+        val rise = (maxRise * scale).coerceAtMost(availableAbove)
         val height = ceil(maxSize + rise).toInt().coerceAtLeast(1)
         val left = (centerX - width / 2f).roundToInt()
         val top = (centerY - halfMax - rise).roundToInt()

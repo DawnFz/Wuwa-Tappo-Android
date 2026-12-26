@@ -19,10 +19,12 @@ import cn.ogay.wta.R
 import cn.ogay.wta.app.AppContainer
 import cn.ogay.wta.app.MainViewModel
 import cn.ogay.wta.app.applyExcludeFromRecents
+import cn.ogay.wta.core.data.UpdateCheckResult
 import cn.ogay.wta.core.model.OutfitMode
 import cn.ogay.wta.core.model.PetOverlayConfig
 import cn.ogay.wta.core.model.UserProfile
 import cn.ogay.wta.databinding.PageSettingsBinding
+import cn.ogay.wta.feature.common.AppUpdateDialog
 import cn.ogay.wta.feature.common.TappoConfirmDialog
 import cn.ogay.wta.feature.common.observeVisiblePage
 import kotlinx.coroutines.coroutineScope
@@ -43,11 +45,15 @@ class SettingsPageController(
     visible: Flow<Boolean>,
 ) {
     private val appSettingsStore = container.appSettingsStore
+    private val appUpdateChecker = container.appUpdateChecker
     private val overlayStore = container.petOverlayStore
     private val windows = container.petWindows
     private val sessionManager = container.sessionManager
     private val tokenDialog = TappoConfirmDialog(activity)
+    private val autoChestDialog = TappoConfirmDialog(activity)
+    private val updateDialog = AppUpdateDialog(activity)
     private var persistedHideTaskCard = false
+    private var persistedAutoOpenChest = false
     private var outfitMode = OutfitMode.FULL
     private val size = PercentControl(
         binding.settingsPetSizeSlider, binding.settingsPetSizeLabel,
@@ -72,13 +78,17 @@ class SettingsPageController(
         binding.settingsLogoutButton.setOnClickListener { viewModel.logout() }
         binding.settingsCopyTokenButton.setOnClickListener { confirmCopyToken() }
         binding.settingsOverlayButton.setOnClickListener { openOverlaySettings() }
-        binding.settingsHideTaskCardSwitch.setOnClickListener {
-            changeHideTaskCard(binding.settingsHideTaskCardSwitch.isChecked)
+        binding.settingsGeneral.settingsHideTaskCardSwitch.setOnClickListener {
+            changeHideTaskCard(binding.settingsGeneral.settingsHideTaskCardSwitch.isChecked)
+        }
+        binding.settingsGeneral.settingsAutoOpenChestSwitch.setOnClickListener {
+            changeAutoOpenChest(binding.settingsGeneral.settingsAutoOpenChestSwitch.isChecked)
         }
         binding.settingsVersionText.text = activity.getString(
             R.string.settings_version,
             activity.installedVersionName(),
         )
+        binding.settingsCheckUpdateButton.setOnClickListener { checkForUpdatesManual() }
         MaintenanceController(activity, binding.settingsMaintenance, container, viewModel)
         bindPetControls()
         observe(visible)
@@ -111,6 +121,7 @@ class SettingsPageController(
         binding.settingsPetEnabledSwitch.setOnClickListener { changeEnabled(binding.settingsPetEnabledSwitch.isChecked) }
         bindSwitch(binding.settingsPetClickThroughSwitch) { copy(clickThrough = it) }
         bindSwitch(binding.settingsPetBurnInSwitch) { copy(burnInShift = it) }
+        bindSwitch(binding.settingsPetAlwaysShowChestSwitch) { copy(alwaysShowChest = it) }
         bindSwitch(binding.settingsPetBootSwitch) { copy(restoreOnBoot = it) }
         bindSwitch(binding.settingsPetRotateSwitch) { copy(rotateLocally = it) }
         binding.settingsPetVisibilityButton.setOnClickListener { windows.setHidden(!windows.hidden.value) }
@@ -176,8 +187,38 @@ class SettingsPageController(
             try {
                 appSettingsStore.setHideTaskCard(enabled)
             } catch (_: IOException) {
-                binding.settingsHideTaskCardSwitch.isChecked = persistedHideTaskCard
+                binding.settingsGeneral.settingsHideTaskCardSwitch.isChecked = persistedHideTaskCard
                 activity.applyExcludeFromRecents(persistedHideTaskCard)
+                viewModel.postMessage(activity.getString(R.string.settings_app_save_failed))
+            }
+        }
+    }
+
+    private fun changeAutoOpenChest(enabled: Boolean) {
+        if (!enabled) {
+            persistAutoOpenChest(false)
+            return
+        }
+        binding.settingsGeneral.settingsAutoOpenChestSwitch.isChecked = false
+        autoChestDialog.show(
+            title = activity.getString(R.string.settings_auto_open_chest_confirm_title),
+            message = activity.getString(R.string.settings_auto_open_chest_confirm_message),
+            confirmLabel = activity.getString(R.string.settings_auto_open_chest_confirm_action),
+            danger = false,
+        ) {
+            if (binding.root.isVisible) {
+                binding.settingsGeneral.settingsAutoOpenChestSwitch.isChecked = true
+                persistAutoOpenChest(true)
+            }
+        }
+    }
+
+    private fun persistAutoOpenChest(enabled: Boolean) {
+        activity.lifecycleScope.launch {
+            try {
+                appSettingsStore.setAutoOpenChest(enabled)
+            } catch (_: IOException) {
+                binding.settingsGeneral.settingsAutoOpenChestSwitch.isChecked = persistedAutoOpenChest
                 viewModel.postMessage(activity.getString(R.string.settings_app_save_failed))
             }
         }
@@ -208,7 +249,13 @@ class SettingsPageController(
                     launch {
                         appSettingsStore.hideTaskCard.collect { hidden ->
                             persistedHideTaskCard = hidden
-                            binding.settingsHideTaskCardSwitch.isChecked = hidden
+                            binding.settingsGeneral.settingsHideTaskCardSwitch.isChecked = hidden
+                        }
+                    }
+                    launch {
+                        appSettingsStore.autoOpenChest.collect { enabled ->
+                            persistedAutoOpenChest = enabled
+                            binding.settingsGeneral.settingsAutoOpenChestSwitch.isChecked = enabled
                         }
                     }
                     launch {
@@ -219,6 +266,8 @@ class SettingsPageController(
                 }
             } finally {
                 tokenDialog.dismiss()
+                autoChestDialog.dismiss()
+                updateDialog.dismiss()
             }
         }
     }
@@ -295,6 +344,7 @@ class SettingsPageController(
         binding.settingsPetEnabledSwitch.isChecked = config.enabled
         binding.settingsPetClickThroughSwitch.isChecked = config.clickThrough
         binding.settingsPetBurnInSwitch.isChecked = config.burnInShift
+        binding.settingsPetAlwaysShowChestSwitch.isChecked = config.alwaysShowChest
         binding.settingsPetBootSwitch.isChecked = config.restoreOnBoot
         binding.settingsPetRotateSwitch.isChecked = config.rotateLocally
         outfitMode = config.outfitMode
@@ -304,6 +354,50 @@ class SettingsPageController(
         opacity.render(config.opacityPercent)
         tap.render(config.tapEmotePercent)
         binding.settingsPetClickThroughSwitch.isEnabled = config.enabled
+    }
+
+    private fun checkForUpdatesManual() {
+        val button = binding.settingsCheckUpdateButton
+        if (!button.isEnabled) return
+        button.isEnabled = false
+        button.setText(R.string.update_checking)
+        val currentVersion = activity.installedVersionName()
+        activity.lifecycleScope.launch {
+            try {
+                when (val result = appUpdateChecker.checkManual(currentVersion)) {
+                    is UpdateCheckResult.Available -> {
+                        if (binding.root.isVisible) {
+                            updateDialog.show(
+                                currentVersion = currentVersion,
+                                info = result.info,
+                                allowIgnore = false,
+                                onIgnoreVersion = { },
+                                onOpenUrl = ::openExternalUrl,
+                            )
+                        }
+                    }
+
+                    is UpdateCheckResult.UpToDate -> {
+                        viewModel.postMessage(activity.getString(R.string.update_up_to_date, result.latestVersion))
+                    }
+
+                    is UpdateCheckResult.Failed -> {
+                        viewModel.postMessage(activity.getString(R.string.update_check_failed, result.error.displayText()))
+                    }
+                }
+            } finally {
+                button.isEnabled = true
+                button.setText(R.string.update_check_button)
+            }
+        }
+    }
+
+    private fun openExternalUrl(url: String) {
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+        } catch (_: ActivityNotFoundException) {
+            viewModel.postMessage(activity.getString(R.string.update_browser_unavailable))
+        }
     }
 
     private fun openOverlaySettings() {

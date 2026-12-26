@@ -9,9 +9,13 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import cn.ogay.wta.R
+import cn.ogay.wta.core.data.ChestRules
 import cn.ogay.wta.core.data.PresetRules
 import cn.ogay.wta.core.media.ImageStore
 import cn.ogay.wta.core.model.CatalogIndex
+import cn.ogay.wta.core.model.ChestPanelState
+import cn.ogay.wta.core.model.ChestPlace
+import cn.ogay.wta.core.model.ChestSlotSnapshot
 import cn.ogay.wta.core.model.CollectionCardModel
 import cn.ogay.wta.core.model.PresetEntry
 import cn.ogay.wta.core.ui.RemoteImageLoader
@@ -23,7 +27,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.util.Locale
 
 /**
  * Single RecyclerView adapter with header, 3-column cards, empty state and a
@@ -46,6 +54,10 @@ class BagAdapter(
     private val onSlotClick: (Int?) -> Unit,
     private val onRemoveEmote: (Int) -> Unit,
     private val onSwapEmotes: (Int, Int) -> Unit,
+    private val chestState: StateFlow<ChestPanelState>,
+    private val autoOpenChest: StateFlow<Boolean>,
+    private val onOpenChest: (ChestPlace) -> Unit,
+    private val onRetryChestClock: () -> Unit,
 ) : ListAdapter<BagRow, RecyclerView.ViewHolder>(DIFF) {
     private val imageLoader = RemoteImageLoader(imageStore, scope)
     private var presetScrollY = 0
@@ -81,6 +93,16 @@ class BagAdapter(
         }
     }
 
+    override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) {
+        super.onViewAttachedToWindow(holder)
+        if (holder is HeaderHolder) holder.startChestUpdates()
+    }
+
+    override fun onViewDetachedFromWindow(holder: RecyclerView.ViewHolder) {
+        if (holder is HeaderHolder) holder.stopChestUpdates()
+        super.onViewDetachedFromWindow(holder)
+    }
+
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         when (holder) {
             is HeaderHolder -> holder.recycle()
@@ -97,7 +119,9 @@ class BagAdapter(
         private val presetViews = ArrayList<PresetIconView>(PresetRules.LIMIT)
         private var bound: BagHeaderModel? = null
         private var previewJob: Job? = null
+        private var chestJob: Job? = null
         private var previewGeneration = 0
+        private val numberFormat = NumberFormat.getIntegerInstance(Locale.US)
 
         init {
             binding.bagCategoryToggle.setItems(
@@ -114,6 +138,68 @@ class BagAdapter(
             }
             binding.bagClearNew.setOnClickListener { onClearNew() }
             binding.bagRetryButton.setOnClickListener { onRetry() }
+            binding.bagChestBar.chestLeftSlot.setOnClickListener { onChestSlotClick(ChestPlace.LEFT) }
+            binding.bagChestBar.chestRightSlot.setOnClickListener { onChestSlotClick(ChestPlace.RIGHT) }
+        }
+
+        private fun onChestSlotClick(place: ChestPlace) {
+            val state = chestState.value
+            if (!state.clockReady) {
+                if (!state.clockSyncing) onRetryChestClock()
+                return
+            }
+            onOpenChest(place)
+        }
+
+        fun startChestUpdates() {
+            if (chestJob?.isActive == true) return
+            chestJob = scope.launch {
+                combine(chestState, autoOpenChest) { state, autoOpen -> state to autoOpen }
+                    .collect { (state, autoOpen) -> bindChestBar(state, autoOpen) }
+            }
+        }
+
+        fun stopChestUpdates() {
+            chestJob?.cancel()
+            chestJob = null
+        }
+
+        private fun bindChestBar(state: ChestPanelState, autoOpen: Boolean) {
+            val costLabel = numberFormat.format(ChestRules.COST)
+            val bar = binding.bagChestBar
+            bar.chestTitleText.setText(if (autoOpen) R.string.chest_title_auto else R.string.chest_title)
+            bar.chestBalanceText.text = state.availableClicks?.let {
+                context.getString(R.string.chest_balance, numberFormat.format(it), costLabel)
+            } ?: context.getString(R.string.chest_balance_unknown, costLabel)
+            bindChestSlot(state, state.left, bar.chestLeftSlot, bar.chestLeftStatus)
+            bindChestSlot(state, state.right, bar.chestRightSlot, bar.chestRightStatus)
+        }
+
+        private fun bindChestSlot(
+            state: ChestPanelState,
+            slot: ChestSlotSnapshot,
+            slotView: ChestSlotView,
+            statusView: android.widget.TextView,
+        ) {
+            val available = state.availableClicks
+            statusView.text = when {
+                !state.clockReady && state.clockSyncing -> context.getString(R.string.chest_status_syncing)
+                !state.clockReady -> context.getString(R.string.chest_status_unsynced)
+                slot.opening -> context.getString(R.string.chest_status_opening)
+                !slot.ready -> context.getString(R.string.chest_status_cooldown, slot.countdownText)
+                available != null && available < ChestRules.COST ->
+                    context.getString(R.string.chest_status_need_clicks, numberFormat.format(ChestRules.COST - available))
+                else -> context.getString(R.string.chest_status_ready)
+            }
+            val inCooldown = !slot.ready && slot.progress > 0f
+            slotView.isEnabled = !slot.opening && (slot.canOpen || (!state.clockReady && !state.clockSyncing))
+            slotView.alpha = if (slot.canOpen || slot.opening || inCooldown) 1f else 0.78f
+            slotView.bindState(
+                ready = slot.ready,
+                canOpen = slot.canOpen,
+                opening = slot.opening,
+                remainingProgress = slot.progress,
+            )
         }
 
         fun bind(model: BagHeaderModel) {
@@ -151,12 +237,14 @@ class BagAdapter(
             } else {
                 ""
             }
+            bindChestBar(chestState.value, autoOpenChest.value)
         }
 
         /** A pooled header must not pin previews or apply images from an earlier inventory. */
         fun recycle() {
             presetScrollY = binding.bagPresetGrid.scrollY
             bound = null
+            stopChestUpdates()
             cancelLoad()
             binding.outfitPreview.clearOutfit()
             presetViews.forEach(PresetIconView::recycle)

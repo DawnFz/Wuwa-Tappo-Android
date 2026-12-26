@@ -1,5 +1,6 @@
 package cn.ogay.wta.app
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.drawable.StateListDrawable
 import android.os.Bundle
@@ -14,6 +15,7 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
@@ -21,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import cn.ogay.wta.R
+import cn.ogay.wta.core.data.AppUpdateInfo
 import cn.ogay.wta.core.data.InitializationState
 import cn.ogay.wta.core.data.RoomManagementFeedback
 import cn.ogay.wta.core.data.SessionState
@@ -29,16 +32,20 @@ import cn.ogay.wta.core.ui.bundledArt
 import cn.ogay.wta.databinding.ActivityMainBinding
 import cn.ogay.wta.feature.atlas.AtlasPageController
 import cn.ogay.wta.feature.bag.BagPageController
+import cn.ogay.wta.feature.common.AppUpdateDialog
+import cn.ogay.wta.feature.common.ChestRewardDialog
 import cn.ogay.wta.feature.common.TappoConfirmDialog
 import cn.ogay.wta.feature.history.RoomHistoryController
 import cn.ogay.wta.feature.login.LoginActivity
 import cn.ogay.wta.feature.room.RoomPageController
 import cn.ogay.wta.feature.settings.SettingsPageController
+import cn.ogay.wta.feature.settings.installedVersionName
 import cn.ogay.wta.feature.synthesis.SynthesisPageController
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /**
@@ -54,12 +61,14 @@ class MainActivity : AppCompatActivity() {
             catalogRepository = container.catalogRepository,
             collectionRepository = container.collectionRepository,
             appearanceRepository = container.appearanceRepository,
+            openChestAction = container.chestRepository::openChest,
         )
     }
     private lateinit var binding: ActivityMainBinding
     private var settingsController: SettingsPageController? = null
     private var roomPageController: RoomPageController? = null
     private val switchDialog = TappoConfirmDialog(this)
+    private val updateDialog = AppUpdateDialog(this)
     private var leaving = false
     private val selectedTab = MutableStateFlow(TAB_BAG)
     private val peekingTab = MutableStateFlow<Int?>(null)
@@ -100,6 +109,35 @@ class MainActivity : AppCompatActivity() {
         )
         setupNavigation(savedInstanceState)
         observe()
+        checkForUpdatesOnLaunch(container)
+    }
+
+    private fun checkForUpdatesOnLaunch(container: AppContainer) {
+        val currentVersion = installedVersionName()
+        lifecycleScope.launch {
+            val update = container.appUpdateChecker.checkAuto(currentVersion) ?: return@launch
+            if (!leaving && !isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                showUpdateDialog(update, currentVersion, container)
+            }
+        }
+    }
+
+    private fun showUpdateDialog(info: AppUpdateInfo, currentVersion: String, container: AppContainer) {
+        updateDialog.show(
+            currentVersion = currentVersion,
+            info = info,
+            allowIgnore = true,
+            onIgnoreVersion = { version ->
+                lifecycleScope.launch { container.appUpdateChecker.ignoreVersion(version) }
+            },
+            onOpenUrl = { url ->
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                } catch (_: ActivityNotFoundException) {
+                    notice.show(getString(R.string.update_browser_unavailable))
+                }
+            },
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -182,7 +220,27 @@ class MainActivity : AppCompatActivity() {
         val container = (application as WtaApplication).container
         val visible = tabVisible(tab)
         when (tab) {
-            TAB_BAG -> BagPageController(this, binding.bagPage, viewModel, container.imageStore, visible)
+            TAB_BAG -> {
+                val chestEvents = merge(
+                    container.sessionManager.profile,
+                    container.clicks.state,
+                    container.serverClock.synced,
+                    container.chestRepository.openingPlace,
+                    container.chestRepository.clockSyncing,
+                    container.chestRepository.stateVersion,
+                )
+                BagPageController(
+                    activity = this,
+                    binding = binding.bagPage,
+                    viewModel = viewModel,
+                    imageStore = container.imageStore,
+                    visible = visible,
+                    chestSnapshot = { container.chestRepository.snapshot() },
+                    chestEvents = chestEvents,
+                    onEnsureChestClock = { container.chestRepository.ensureClockSynced(force = it) },
+                    autoOpenChest = container.appSettingsStore.autoOpenChest,
+                )
+            }
             TAB_ATLAS -> AtlasPageController(this, binding.atlasPage, viewModel, container.imageStore, visible)
             TAB_SYNTHESIS -> SynthesisPageController(
                 this, binding.synthesisPage, viewModel, container.imageStore, visible,
@@ -292,6 +350,14 @@ class MainActivity : AppCompatActivity() {
                     viewModel.messages.collect(notice::show)
                 }
                 launch {
+                    container.autoChestOpener.rewards.collect { reward ->
+                        val name = reward.name?.takeIf { it.isNotBlank() }
+                            ?: getString(R.string.chest_reward_unknown_name, reward.assetId)
+                        val badge = getString(ChestRewardDialog.badgeLabelRes(reward))
+                        notice.show(getString(R.string.chest_auto_opened, name, badge))
+                    }
+                }
+                launch {
                     container.roomManager.managementFeedback.collect(::showManagementFeedback)
                 }
                 launch {
@@ -336,6 +402,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         switchDialog.dismiss()
+        updateDialog.dismiss()
         super.onDestroy()
     }
 

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,6 +33,31 @@ class AppSettingsStoreTest {
 
         store.setHideTaskCard(false)
         assertFalse(AppSettingsStore(dataStore).hideTaskCard.first())
+    }
+
+    @Test
+    fun autoOpenChestDefaultsFalseAndPersistsAcrossReopen() = withStore { dataStore ->
+        val store = AppSettingsStore(dataStore)
+        assertFalse(store.autoOpenChest.first())
+
+        store.setAutoOpenChest(true)
+        assertTrue(AppSettingsStore(dataStore).autoOpenChest.first())
+
+        store.setAutoOpenChest(false)
+        assertFalse(AppSettingsStore(dataStore).autoOpenChest.first())
+    }
+
+    @Test
+    fun updateCheckPreferencesDefaultAndPersistAcrossReopen() = withStore { dataStore ->
+        val store = AppSettingsStore(dataStore)
+        assertEquals(0L, store.lastUpdateCheckMs.first())
+        assertEquals("", store.ignoredUpdateVersion.first())
+
+        store.setLastUpdateCheckMs(1_700_000_000_000L)
+        store.setIgnoredUpdateVersion(" 0.2.4 ")
+        val reopened = AppSettingsStore(dataStore)
+        assertEquals(1_700_000_000_000L, reopened.lastUpdateCheckMs.first())
+        assertEquals("0.2.4", reopened.ignoredUpdateVersion.first())
     }
 
     private fun withStore(block: suspend (DataStore<Preferences>) -> Unit) = runTest {

@@ -27,6 +27,7 @@ class AppInitializer(
     private val sessionManager: SessionManager,
     private val catalogRepository: CatalogRepository,
     private val collectionLoader: CollectionLoader,
+    private val syncServerClock: (suspend () -> Unit)? = null,
 ) {
     private val mutex = Mutex()
     private val _state = MutableStateFlow<InitializationState>(InitializationState.Idle)
@@ -55,6 +56,13 @@ class AppInitializer(
 
                     is ApiResult.Success -> {
                         collectionLoader.load(force)
+                        try {
+                            syncServerClock?.invoke()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            // Server clock sync is retried lazily by the chest bar and overlay.
+                        }
                         _state.value = InitializationState.Ready
                     }
                 }

@@ -52,10 +52,27 @@ class UserProfileClicksTest {
 
     @Test
     fun appearanceWriteKeepsKnownClickCountersWhenMissing() {
-        val previous = UserProfile(totalClickCount = 4_777_652, totalClickConsume = 48)
+        val previous = UserProfile(
+            totalClickCount = 4_777_652,
+            totalClickConsume = 48,
+            leftTreasureChest = 1_700_000_000_000L,
+            rightTreasureChest = 1_700_000_123_000L,
+        )
         val merged = UserProfile().preserveClickCountsFrom(previous)
 
         assertEquals(4_777_652L, merged.totalClickCount)
         assertEquals(48L, merged.totalClickConsume)
+        assertEquals(1_700_000_000_000L, merged.leftTreasureChest)
+        assertEquals(1_700_000_123_000L, merged.rightTreasureChest)
+    }
+
+    @Test
+    fun profileParsesChestCooldownsAsNumbersOrNumericStrings() {
+        val parsed = json.decodeFromString(
+            UserProfile.serializer(),
+            """{"id":1,"left_treasure_chest":1700000001000,"right_treasure_chest":"1700000002000"}""",
+        )
+        assertEquals(1_700_000_001_000L, parsed.leftTreasureChest)
+        assertEquals(1_700_000_002_000L, parsed.rightTreasureChest)
     }
 }

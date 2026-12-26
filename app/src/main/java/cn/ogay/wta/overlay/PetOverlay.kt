@@ -6,26 +6,35 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import cn.ogay.wta.R
 import cn.ogay.wta.app.AppContainer
 import cn.ogay.wta.app.MainActivity
+import cn.ogay.wta.core.data.ChestRules
 import cn.ogay.wta.core.data.OutfitRandomizer
 import cn.ogay.wta.core.data.RestoreResult
 import cn.ogay.wta.core.data.SessionState
 import cn.ogay.wta.core.data.outfit
 import cn.ogay.wta.core.model.AppearanceSelection
 import cn.ogay.wta.core.model.CatalogIndex
+import cn.ogay.wta.core.model.ChestPlace
+import cn.ogay.wta.core.model.ChestReward
 import cn.ogay.wta.core.model.PetInput
 import cn.ogay.wta.core.model.PetOverlayConfig
 import cn.ogay.wta.core.model.UserProfile
+import cn.ogay.wta.core.network.ApiResult
 import cn.ogay.wta.core.network.getOrNull
+import cn.ogay.wta.feature.common.CollectionLabels
 import cn.ogay.wta.input.TouchMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /** The visible desktop pet, its popup windows and the shared off-main-thread artwork cache. */
@@ -61,6 +70,12 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var bubbleOffsetIndex = 0
     private var bubbleLoadJob: Job? = null
+    private var chestTickJob: Job? = null
+    private var chestOpenJob: Job? = null
+    private var chestBarVisible = false
+    private var chestRewardView: ChestRewardBubbleView? = null
+    private var chestRewardParams: WindowManager.LayoutParams? = null
+    private var chestRewardLoadJob: Job? = null
     private val roomEmotes = RoomEmoteGate()
 
     private var drag: PetDrag? = null
@@ -75,6 +90,7 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
 
     private val emoteSelected: (Int) -> Unit = { id -> onEmoteSelected(id) }
     private val bubbleHideRunnable = Runnable { removeBubble() }
+    private val chestRewardHideRunnable = Runnable { removeChestReward() }
 
     /** Alignment depends on the display configuration even when the activity is in the background. */
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -93,6 +109,10 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
         glide.cancel()
         burnIn.setActive(false)
         burnInStep = 0
+        stopChestTick()
+        chestOpenJob?.cancel()
+        chestOpenJob = null
+        chestBarVisible = false
         closePopups()
         detachPetWindow()
         petView?.clearSprites()
@@ -143,6 +163,31 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
                 )
                 .putExtra(MainActivity.EXTRA_OPEN_SETTINGS, true),
         )
+    }
+
+    override fun onChestTap(place: ChestPlace) {
+        if (!initialized || stopping || !petAttached || currentConfig.clickThrough) return
+        if (chestOpenJob?.isActive == true) return
+        chestOpenJob = scope.launch {
+            try {
+                when (val result = container.chestRepository.openChest(place)) {
+                    is ApiResult.Success -> {
+                        if (!stopping && petAttached && overlayAllowed && !container.petWindows.hidden.value) {
+                            showChestReward(result.value)
+                        }
+                    }
+
+                    is ApiResult.Failure -> {
+                        if (!stopping) {
+                            Toast.makeText(this@PetOverlay, ChestRules.formatError(result.error), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            } finally {
+                chestOpenJob = null
+                refreshChestBadges()
+            }
+        }
     }
 
     override fun onDragStart(rawX: Float, rawY: Float) {
@@ -253,7 +298,25 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
             container.clicks.state.collect {
                 if (!petAttached) return@collect
                 petView?.setClickText(clickCountLabel(currentProfile))
+                refreshChestBadges()
                 if (watchOutside != (petView?.windowTouches != null)) updatePetWindowGeometry()
+            }
+        }
+        scope.launch {
+            merge(
+                container.serverClock.synced,
+                container.chestRepository.openingPlace,
+                container.chestRepository.clockSyncing,
+                container.chestRepository.stateVersion,
+            ).collect {
+                refreshChestBadges()
+            }
+        }
+        scope.launch {
+            container.autoChestOpener.rewards.collect { reward ->
+                if (!stopping && petAttached && overlayAllowed && !container.petWindows.hidden.value) {
+                    showChestReward(reward)
+                }
             }
         }
         scope.launch {
@@ -302,6 +365,7 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
                 anchorChanged
         if (closePopupsNeeded) closePopups()
         updateVisibility()
+        refreshChestBadges()
     }
 
     /** Server state is authoritative; a preview never modifies it or writes to the room. */
@@ -309,6 +373,7 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
         currentProfile = profile
         petView?.setLabel(profile?.displayName.orEmpty())
         petView?.setClickText(clickCountLabel(profile))
+        refreshChestBadges()
         if (initialized && !stopping) updateVisibility()
     }
 
@@ -375,6 +440,7 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
     override fun updateVisibility() {
         if (!shouldShowOverlay()) {
             burnIn.setActive(false)
+            stopChestTick()
             closePopups()
             detachPetWindow()
             return
@@ -382,13 +448,21 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
         attachPetWindowIfNeeded()
         if (!petAttached) {
             burnIn.setActive(false)
+            stopChestTick()
             return
+        }
+        if (!container.serverClock.synced.value) {
+            scope.launch {
+                container.chestRepository.ensureClockSynced()
+                refreshChestBadges()
+            }
         }
         syncOutfit()
         updatePetWindowGeometry()
         updatePopupOpacity()
         ensureSpritesLoaded()
         ensureEmotesLoaded()
+        refreshChestBadges()
         burnIn.setActive(currentConfig.burnInShift)
     }
 
@@ -411,7 +485,7 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
     /** Preserve the logical pet anchor while adding space above a non-touchable window. */
     private fun currentFrame(): PetOverlayGeometry.SelfWindow {
         val area = currentArea()
-        val size = PetOverlayGeometry.petSize(currentConfig, density)
+        val size = PetOverlayGeometry.selfSize(currentConfig, density, chestBarVisible)
         val gesture = drag?.takeIf { it.belongsTo(area) }
         drag = gesture
         val baseAnchor = gesture?.let { PetOverlayGeometry.PixelPoint(it.x, it.y) }
@@ -425,7 +499,9 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
     }
 
     private fun stepBurnIn() {
-        if (stopping || !petAttached || !currentConfig.burnInShift || drag != null || menuView != null || bubbleView != null) {
+        if (stopping || !petAttached || !currentConfig.burnInShift || drag != null ||
+            menuView != null || bubbleView != null || chestRewardView != null
+        ) {
             return
         }
         val params = petParams ?: return
@@ -474,9 +550,12 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
     private fun detachPetWindow() {
         glide.cancel()
         burnIn.setActive(false)
+        stopChestTick()
         burnInStep = 0
+        chestBarVisible = false
         val root = surface
         root?.pet?.windowTouches = null
+        root?.pet?.setChestSlots(null, null)
         if (petAttached && root != null) removeOverlayView(root)
         rotation.update(null)
         preview = null
@@ -511,7 +590,7 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
         root.pet.windowTouches = container.windowTouches.takeIf { petAttached && watch && !stopping }
         if (petAttached && drag == null) {
             val area = currentArea()
-            val size = PetOverlayGeometry.petSize(currentConfig, density)
+            val size = PetOverlayGeometry.selfSize(currentConfig, density, chestBarVisible)
             publishSelfBounds(PetOverlayGeometry.position(currentConfig, area, size), size)
         }
     }
@@ -536,6 +615,12 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
         if (bubble != null && bubbleLayout != null && bubbleLayout.alpha != alpha) {
             bubbleLayout.alpha = alpha
             updateOverlayLayout(bubble, bubbleLayout)
+        }
+        val reward = chestRewardView
+        val rewardLayout = chestRewardParams
+        if (reward != null && rewardLayout != null && rewardLayout.alpha != alpha) {
+            rewardLayout.alpha = alpha
+            updateOverlayLayout(reward, rewardLayout)
         }
     }
 
@@ -771,32 +856,44 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
         )
         val view = bubbleView ?: EmoteBubbleView(this)
         if (currentConfig.clickThrough) {
-            root.placeEmote(view, bubble, pet)
-        } else if (!placeFloatingBubble(view, bubble)) return
+            if (bubbleParams != null) {
+                removeOverlayView(view)
+                bubbleParams = null
+            }
+            root.placeBubble(view, bubble, pet)
+        } else {
+            if (view.parent === root) root.removeView(view)
+            val params = placeFloatingWindow(view, bubble, bubbleParams, OverlayWindowSupport.TITLE_BUBBLE) ?: return
+            bubbleParams = params
+        }
         bubbleView = view
         view.play(bitmap, bubble.imageSize, bubble.rise)
         handler.removeCallbacks(bubbleHideRunnable)
         handler.postDelayed(bubbleHideRunnable, BUBBLE_DURATION_MS)
     }
 
-    /** A touchable pet keeps its small hit area, with its bubble in a separate non-touchable window. */
-    private fun placeFloatingBubble(view: EmoteBubbleView, bubble: PetOverlayGeometry.EmoteBubbleWindow): Boolean {
-        val params = bubbleParams ?: overlayWindowParams(
+    /** A touchable pet keeps its small hit area, with floating bubbles in separate non-touchable windows. */
+    private fun placeFloatingWindow(
+        view: View,
+        bubble: PetOverlayGeometry.EmoteBubbleWindow,
+        existingParams: WindowManager.LayoutParams?,
+        title: String,
+    ): WindowManager.LayoutParams? {
+        val params = existingParams ?: overlayWindowParams(
             size = PetOverlayGeometry.PixelSize(bubble.width, bubble.height),
             touchable = false,
-            title = OverlayWindowSupport.TITLE_BUBBLE,
+            title = title,
         )
         params.x = bubble.x
         params.y = bubble.y
         params.width = bubble.width
         params.height = bubble.height
-        if (bubbleParams == null) {
-            if (!addOverlayView(view, params)) return false
-            bubbleParams = params
+        if (existingParams == null) {
+            if (!addOverlayView(view, params)) return null
         } else {
             updateOverlayLayout(view, params)
         }
-        return !stopping
+        return if (stopping) null else params
     }
 
     /** Use the actual attachment, not a preference which may already have switched modes. */
@@ -814,6 +911,133 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
         bubbleLoadJob = null
         closeEmoteMenu()
         removeBubble()
+        removeChestReward()
+    }
+
+    private fun refreshChestBadges() {
+        val view = petView ?: return
+        if (!petAttached || stopping || !overlayAllowed || container.petWindows.hidden.value) {
+            view.setChestSlots(null, null)
+            stopChestTick()
+            if (chestBarVisible) {
+                chestBarVisible = false
+                if (petAttached) updatePetWindowGeometry()
+            }
+            return
+        }
+        val state = container.chestRepository.snapshot()
+        val (showLeft, showRight) = ChestRules.overlayVisibility(
+            left = state.left,
+            right = state.right,
+            availableClicks = state.availableClicks,
+            clockReady = state.clockReady,
+            alwaysShowChest = currentConfig.alwaysShowChest,
+        )
+        val nextVisible = showLeft || showRight
+        if (nextVisible != chestBarVisible) {
+            chestBarVisible = nextVisible
+            updatePetWindowGeometry()
+        }
+        view.setChestSlots(
+            left = PetChestSlotUi(
+                place = ChestPlace.LEFT,
+                visible = showLeft,
+                ready = state.left.ready,
+                opening = state.left.opening,
+                countdownText = state.left.countdownText,
+                progress = state.left.progress,
+            ),
+            right = PetChestSlotUi(
+                place = ChestPlace.RIGHT,
+                visible = showRight,
+                ready = state.right.ready,
+                opening = state.right.opening,
+                countdownText = state.right.countdownText,
+                progress = state.right.progress,
+            ),
+        )
+        val needsTick = (showLeft && state.left.remainingMs > 0L) || (showRight && state.right.remainingMs > 0L)
+        if (needsTick) startChestTick() else stopChestTick()
+    }
+
+    private fun startChestTick() {
+        if (chestTickJob?.isActive == true) return
+        chestTickJob = scope.launch {
+            while (!stopping && petAttached && overlayAllowed && !container.petWindows.hidden.value) {
+                delay(1_000L)
+                refreshChestBadges()
+            }
+        }
+    }
+
+    private fun stopChestTick() {
+        chestTickJob?.cancel()
+        chestTickJob = null
+    }
+
+    private fun showChestReward(reward: ChestReward) {
+        chestRewardLoadJob?.cancel()
+        val url = reward.imageUrl
+        if (url.isNullOrBlank()) {
+            presentChestReward(reward, null)
+            return
+        }
+        chestRewardLoadJob = scope.launch {
+            val petWidth = petParams?.width ?: PetOverlayGeometry.petSize(currentConfig, density).width
+            val target = PetOverlayGeometry.chestRewardImageSize(petWidth)
+            val loaded = container.imageStore.load(url, target, target)
+            if (stopping || !petAttached || !overlayAllowed || container.petWindows.hidden.value) return@launch
+            presentChestReward(reward, loaded)
+        }
+    }
+
+    private fun presentChestReward(reward: ChestReward, bitmap: Bitmap?) {
+        if (!petAttached || stopping) return
+        val pet = petParams ?: return
+        val root = surface ?: return
+        val bubble = PetOverlayGeometry.chestRewardBubbleWindow(
+            petX = pet.x,
+            petY = pet.y + root.headroom,
+            petWidth = pet.width,
+            place = reward.place,
+            area = currentArea(),
+        )
+        val view = chestRewardView ?: ChestRewardBubbleView(this)
+        if (currentConfig.clickThrough) {
+            if (chestRewardParams != null) {
+                removeOverlayView(view)
+                chestRewardParams = null
+            }
+            root.placeBubble(view, bubble, pet)
+        } else {
+            if (view.parent === root) root.removeView(view)
+            val params = placeFloatingWindow(view, bubble, chestRewardParams, OverlayWindowSupport.TITLE_CHEST_REWARD)
+                ?: return
+            chestRewardParams = params
+        }
+        chestRewardView = view
+        val rarityColor = ContextCompat.getColor(this, CollectionLabels.rarityColorRes(reward.rarity))
+        view.play(
+            bitmap = bitmap,
+            tileSize = bubble.imageSize,
+            rise = bubble.rise,
+            rarityColor = rarityColor,
+            showNewTag = reward.isDuplicate == false,
+            newLabel = getString(R.string.chest_reward_new_short),
+        )
+        handler.removeCallbacks(chestRewardHideRunnable)
+        handler.postDelayed(chestRewardHideRunnable, ChestRewardBubbleView.DURATION_MS + 60L)
+    }
+
+    private fun removeChestReward() {
+        handler.removeCallbacks(chestRewardHideRunnable)
+        chestRewardLoadJob?.cancel()
+        chestRewardLoadJob = null
+        val view = chestRewardView ?: return
+        view.clear()
+        if (chestRewardParams == null) surface?.removeView(view) else removeOverlayView(view)
+        chestRewardView = null
+        chestRewardParams = null
     }
 
     /** Project pending local contacts without refreshing sprites, menus or room membership. */
