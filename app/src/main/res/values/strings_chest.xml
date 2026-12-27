@@ -23,6 +23,7 @@
     <string name="chest_reward_meta">%1$s · %2$s · 消耗 %3$s 次点击</string>
     <string name="chest_reward_unknown_name">神秘物品 #%1$d</string>
     <string name="chest_reward_accept">收下</string>
+    <string name="chest_overlay_synced">宝箱状态已同步</string>
     <string name="settings_overlay_always_show_chest">悬浮窗总是显示宝箱倒计时</string>
     <string name="settings_overlay_always_show_chest_note">可用点击数足够时，冷却中也在桌宠旁显示宝箱倒计时；关闭后仅在可开启时显示。开启点击穿透时仅展示状态，不拦截点击。</string>
     <string name="settings_auto_open_chest">自动开宝箱</string>

@@ -259,7 +259,13 @@ internal class ClickSync(
                         waitForFirstInterval = false
                     }
                     while (currentCoroutineContext().isActive) {
-                        if (status.value.phase == TouchSignal.Ready && totals.canReport) gate.exclusive { send(link) }
+                        var reported = false
+                        if (status.value.phase == TouchSignal.Ready && totals.canReport) {
+                            reported = gate.exclusive { send(link) }
+                        }
+                        if (reported && session.nextSilentSyncDelayMs() <= 0L) {
+                            session.syncProfileSilently()
+                        }
                         delay(REPORT_MS shl limited)
                     }
                 }
@@ -269,29 +275,32 @@ internal class ClickSync(
         }
 
         /** Hold the account gate through the ACK; never hold a disk or input lock over the network. */
-        private suspend fun send(link: ClickLink) {
-            if (owner != session.clickOwner() || status.value.phase != TouchSignal.Ready) return
+        private suspend fun send(link: ClickLink): Boolean {
+            if (owner != session.clickOwner() || status.value.phase != TouchSignal.Ready) return false
             val base = clickBaseline(session.profile.value?.totalClickCount) ?: throw ClickUnavailable(NO_BASELINE)
             val before = totals.observe(base)
-            if (!before.canReport) return
+            if (!before.canReport) return false
             var submitted = false
+            var succeeded = false
             status.update { it.copy(reporting = true, totals = before.sending(), issue = null) }
             try {
                 save()
                 currentCoroutineContext().ensureActive()
-                if (owner != session.clickOwner() || status.value.phase != TouchSignal.Ready) return
+                if (owner != session.clickOwner() || status.value.phase != TouchSignal.Ready) return false
                 submitted = true
                 val result = link.report(before.gross)
-                if (owner != session.clickOwner()) return
+                if (owner != session.clickOwner()) return false
                 when (result) {
                     is ApiResult.Success -> {
                         limited = 0
+                        succeeded = true
                         updateTotals { it.acknowledge(before.gross) }
                         session.acknowledgeClicks(owner, before.gross)
                     }
                     is ApiResult.Failure -> failed(before, result.error)
                 }
                 save()
+                return succeeded
             } finally {
                 if (!submitted) release(before)
                 status.update { it.copy(reporting = false) }

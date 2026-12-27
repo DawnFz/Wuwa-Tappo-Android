@@ -3,16 +3,24 @@ package cn.ogay.wta.core.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
+import cn.ogay.wta.core.model.ApiCodes
 import cn.ogay.wta.core.model.AppearanceSlot
 import cn.ogay.wta.core.model.UserProfile
 import cn.ogay.wta.core.network.ApiError
 import cn.ogay.wta.core.network.ApiErrorKind
 import cn.ogay.wta.core.network.ApiResult
 import cn.ogay.wta.input.TouchMode
+import cn.ogay.wta.input.TouchSignal
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -533,6 +541,160 @@ class SessionManagerTest {
         assertEquals("stored-token", session.currentToken())
         session.logout()
         assertNull(session.currentToken())
+    }
+
+    @Test
+    fun syncProfileSilentlyThrottlesRapidCallsWithinThreeMinutes() = runTest {
+        var clockMs = now
+        val store = FakeSessionStore(StoredSession(token = "stored-token", cachedToken = "stored-token", expireAtMs = farExpiry))
+        val auth = FakeAuthApi().apply { profileResult = ApiResult.Success(profile) }
+        val session = SessionManager(store, auth, SessionTokenHolder()) { clockMs }
+
+        assertTrue(session.restore() is RestoreResult.Restored)
+        assertEquals(1, auth.fetchCalls)
+        assertEquals(SessionManager.PROFILE_FRESH_MS, session.nextSilentSyncDelayMs())
+
+        // Rapid repeated triggers (e.g. lock/unlock bursts) within 3 minutes send 0 requests.
+        repeat(10) {
+            clockMs += 10_000L
+            assertFalse(session.syncProfileSilently())
+        }
+        assertEquals(1, auth.fetchCalls)
+        assertTrue(session.nextSilentSyncDelayMs() > 0L)
+
+        // Advancing past 3 minutes allows exactly one silent refresh and resets the 3-minute window.
+        clockMs = now + SessionManager.PROFILE_FRESH_MS
+        assertEquals(0L, session.nextSilentSyncDelayMs())
+        val updated = profile.copy(leftTreasureChest = clockMs + 1_800_000L)
+        auth.profileResult = ApiResult.Success(updated)
+        assertTrue(session.syncProfileSilently())
+        assertEquals(2, auth.fetchCalls)
+        assertEquals(updated.leftTreasureChest, session.profile.value?.leftTreasureChest)
+        assertEquals(SessionManager.PROFILE_FRESH_MS, session.nextSilentSyncDelayMs())
+        assertFalse(session.syncProfileSilently())
+        assertEquals(2, auth.fetchCalls)
+    }
+
+    @Test
+    fun syncProfileSilentlyBacksOffOnFailuresAndRateLimitsAndResetsOnRelogin() = runTest {
+        var clockMs = now
+        val store = FakeSessionStore(StoredSession(token = "stored-token", cachedToken = "stored-token", expireAtMs = farExpiry))
+        val auth = FakeAuthApi().apply { profileResult = ApiResult.Success(profile) }
+        val session = SessionManager(store, auth, SessionTokenHolder()) { clockMs }
+        assertTrue(session.restore() is RestoreResult.Restored)
+
+        // Ordinary network failure backs off 2 minutes.
+        clockMs += SessionManager.PROFILE_FRESH_MS
+        auth.profileResult = ApiResult.Failure(ApiError(ApiErrorKind.NETWORK, detail = "offline"))
+        assertFalse(session.syncProfileSilently())
+        assertEquals(2, auth.fetchCalls)
+        assertEquals(SessionManager.SILENT_FAILURE_BACKOFF_MS, session.nextSilentSyncDelayMs())
+        clockMs += SessionManager.SILENT_FAILURE_BACKOFF_MS - 1_000L
+        assertFalse(session.syncProfileSilently())
+        assertEquals(2, auth.fetchCalls)
+
+        // Rate limit (10007) backs off 10 minutes.
+        clockMs += 1_000L
+        auth.profileResult = ApiResult.Failure(ApiError(ApiErrorKind.RATE_LIMITED, code = ApiCodes.RATE_LIMITED))
+        assertFalse(session.syncProfileSilently())
+        assertEquals(3, auth.fetchCalls)
+        assertEquals(SessionManager.SILENT_RATE_LIMIT_BACKOFF_MS, session.nextSilentSyncDelayMs())
+        clockMs += SessionManager.PROFILE_FRESH_MS
+        assertFalse(session.syncProfileSilently())
+        assertEquals(3, auth.fetchCalls)
+
+        // Logout clears backoff; re-login starts with a clean 3-minute window.
+        session.logout()
+        auth.profileResult = ApiResult.Success(profile)
+        assertTrue(session.signInWithCachedToken() is ApiResult.Success)
+        assertEquals(SessionManager.PROFILE_FRESH_MS, session.nextSilentSyncDelayMs())
+    }
+
+    @Test
+    fun chestOpenAndForcedEnsureProfileResetSilentSyncWindow() = runTest {
+        var clockMs = now
+        val store = FakeSessionStore(StoredSession(token = "stored-token", cachedToken = "stored-token", expireAtMs = farExpiry))
+        val auth = FakeAuthApi().apply { profileResult = ApiResult.Success(profile.copy(totalClickCount = 5_000L)) }
+        val session = SessionManager(store, auth, SessionTokenHolder()) { clockMs }
+        assertTrue(session.restore() is RestoreResult.Restored)
+        val owner = requireNotNull(session.clickOwner())
+
+        // 5 seconds before 3-minute window expires, opening one chest resets the full 3-minute window.
+        clockMs += SessionManager.PROFILE_FRESH_MS - 5_000L
+        assertEquals(5_000L, session.nextSilentSyncDelayMs())
+        session.applyChestOpen(owner, gross = 5_000L, clickConsume = 1_000L, leftNextTimeMs = clockMs + 1_800_000L, rightNextTimeMs = null)
+        assertEquals(SessionManager.PROFILE_FRESH_MS, session.nextSilentSyncDelayMs())
+        clockMs += 5_000L
+        assertFalse(session.syncProfileSilently())
+        assertEquals(1, auth.fetchCalls)
+
+        // Dual-slot chest open also refreshes the profile snapshot freshness.
+        clockMs += SessionManager.PROFILE_FRESH_MS - 1_000L
+        session.applyChestOpen(
+            owner,
+            gross = 5_000L,
+            clickConsume = 1_000L,
+            leftNextTimeMs = clockMs + 1_800_000L,
+            rightNextTimeMs = clockMs + 1_800_000L,
+        )
+        assertEquals(SessionManager.PROFILE_FRESH_MS, session.nextSilentSyncDelayMs())
+
+        // Forced ensureProfile (e.g. after 70004/70006 resync) resets the full 3-minute window.
+        clockMs += SessionManager.PROFILE_FRESH_MS - 5_000L
+        assertTrue(session.ensureProfile(force = true) is ApiResult.Success)
+        assertEquals(2, auth.fetchCalls)
+        assertEquals(SessionManager.PROFILE_FRESH_MS, session.nextSilentSyncDelayMs())
+        clockMs += 5_000L
+        assertFalse(session.syncProfileSilently())
+        assertEquals(2, auth.fetchCalls)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun clickSyncPiggybacksSilentProfileSyncOnlyWhenStale() = runTest {
+        var clockMs = now
+        val store = FakeSessionStore(StoredSession(token = "stored-token", cachedToken = "stored-token", expireAtMs = farExpiry))
+        val auth = FakeAuthApi().apply { profileResult = ApiResult.Success(profile.copy(totalClickCount = 2_000L)) }
+        val session = SessionManager(store, auth, SessionTokenHolder()) { clockMs }
+        assertTrue(session.restore() is RestoreResult.Restored)
+        assertEquals(1, auth.fetchCalls)
+
+        val prefs = object : DataStore<Preferences> {
+            override val data = MutableStateFlow(emptyPreferences())
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
+                transform(data.value).also { data.value = it }
+        }
+        var reports = 0
+        val clicks = ClickSync(session, ClickStore(prefs), WriteGate()) {
+            flowOf(ClickLink { reports++; ApiResult.Success(Unit) })
+        }
+        val signals = MutableSharedFlow<TouchSignal>(extraBufferCapacity = 8)
+        val runner = launch { clicks.run(requireNotNull(session.clickOwner()), TouchMode.WINDOW, signals) }
+        runCurrent()
+
+        signals.tryEmit(TouchSignal.Ready)
+        signals.tryEmit(TouchSignal.Down)
+        runCurrent()
+        assertEquals(1, reports)
+        assertEquals(1, auth.fetchCalls)
+
+        // Advance wall clock past 3 minutes and send another click report -> piggybacks one profile sync.
+        clockMs += SessionManager.PROFILE_FRESH_MS
+        signals.tryEmit(TouchSignal.Down)
+        advanceTimeBy(30_000L)
+        runCurrent()
+        assertEquals(2, reports)
+        assertEquals(2, auth.fetchCalls)
+
+        // Next click report 30 seconds later is still inside the 3-minute cooldown -> no extra fetch.
+        clockMs += 30_000L
+        signals.tryEmit(TouchSignal.Down)
+        advanceTimeBy(30_000L)
+        runCurrent()
+        assertEquals(3, reports)
+        assertEquals(2, auth.fetchCalls)
+
+        runner.cancel()
     }
 
     private class FakeSessionStore(

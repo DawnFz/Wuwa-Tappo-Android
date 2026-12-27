@@ -36,7 +36,7 @@ app/src/main/java/cn/ogay/wta/
 
 - `LoginActivity` 是启动入口；`MainActivity` 是登录后的唯一主界面 Activity，内含背包、图鉴、合成、联机、设置五个页面。
 - `AppContainer` 在进程级持有网络客户端、`SessionManager`、目录/收集物/外观仓库、`RoomManager`、`ClickSync`、图片缓存以及桌宠/房间 Overlay 偏好存储；`AppInitializer` 串行完成资料校验、目录加载、背包与预设加载。登录后的新主界面会重置收集物与初始化状态，但保留目录缓存。
-- `SessionManager` 将会话读写和状态转换串行化。冷启动只有在存有当前登录 Token 时才调用资料接口；仅有快速登录缓存时不会自动登录。`logout()` 结束当前登录并保留快速登录缓存，彻底清除使用 `forgetLocalSession()`；认证失败会使当前会话失效。
+- `SessionManager` 将会话读写和状态转换串行化，并提供带 3 分钟冷却及失败/限流退避（`2m` / `10m`）的静默资料同步入口 `syncProfileSilently()`，供解锁恢复桌宠、主界面 `onResume`、点击上报成功回执与亮屏可开箱对账共用同一套时钟与单飞锁。冷启动只有在存有当前登录 Token 时才调用资料接口；仅有快速登录缓存时不会自动登录。`logout()` 结束当前登录并保留快速登录缓存，彻底清除使用 `forgetLocalSession()`；认证失败会使当前会话失效。
 - `MainActivity` 的返回键经 `backgroundMainOnBack` 调用 `moveTaskToBack` 将任务移到后台，保持房间连接、悬浮窗与已启用计数存活；上滑结束任务后再次进入会走会话恢复。
 - `LoginActivity` 在 `SessionState.SignedIn` 时直接跳转 `MainActivity`，避免从后台重新打开时闪现登录页或重复请求资料。
 
@@ -70,7 +70,7 @@ app/src/main/java/cn/ogay/wta/
 - 锁屏或息屏时隐藏窗口并暂停计数与新上报，解锁后恢复；权限丢失即关闭对应窗口。`MainActivity.onResume` 会补启已启用的窗口。
 - 自己桌宠的配置（`PetOverlayStore`）包含开关、点击穿透、防烧屏微移（默认开启，同样作用于成员桌宠）、悬浮窗总是显示宝箱倒计时、大小、不透明度、横竖屏位置、随机表情概率、随机换装模式、轮换偏好与开机恢复；尺寸与位置由 `PetOverlayGeometry` 按安全区和方向归一化计算，微移轨迹与平滑过渡由 `BurnInShift` / `WindowGlide` 管理且不改写保存位置。
 - 点击穿透采用单窗方案且仅作用于自己的桌宠：开启穿透时桌宠与表情气泡/宝箱奖励气泡共窗，避免显隐气泡时改变整个窗口透明度；实际窗口 alpha 受系统 `InputManager.maximumObscuringOpacityForTouch`（缺失时回退 `0.8f`）限制，但不覆盖用户保存的不透明度。非穿透时表情气泡与宝箱奖励气泡使用独立窗口。
-- 背包页头部提供宝箱状态栏（`ChestSlotView` 圆角矩形周界进度）与开箱奖励弹窗；自桌宠悬浮窗通过 `PetChestBadges` 在底栏下方绘制紧凑宝箱条（非穿透时可点击开启），奖励气泡由 `ChestRewardBubbleView` 承载。
+- 背包页头部提供宝箱状态栏（`ChestSlotView` 圆角矩形周界进度）与开箱奖励弹窗；自桌宠悬浮窗通过 `PetChestBadges` 在底栏下方绘制紧凑宝箱条（非穿透时可点击开启），奖励气泡由 `ChestRewardBubbleView` 承载。悬浮窗复用 `chestTickJob` 在亮屏且至少存在一个可开启宝箱时按 `SessionManager` 统一 3 分钟冷却对账，两槽均进入冷却或息屏后自动停止。
 - 成员桌宠始终可触摸、可拖动，受“仅显示自己”和逐成员显示开关控制；位置按方向与 `uid` 持久化，退房时清理。
 
 ### 权限与输入

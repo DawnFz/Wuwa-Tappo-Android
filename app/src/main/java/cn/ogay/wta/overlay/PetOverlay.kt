@@ -18,6 +18,7 @@ import cn.ogay.wta.core.data.OutfitRandomizer
 import cn.ogay.wta.core.data.RestoreResult
 import cn.ogay.wta.core.data.SessionState
 import cn.ogay.wta.core.data.outfit
+import cn.ogay.wta.core.model.ApiCodes
 import cn.ogay.wta.core.model.AppearanceSelection
 import cn.ogay.wta.core.model.CatalogIndex
 import cn.ogay.wta.core.model.ChestPlace
@@ -71,6 +72,8 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
     private var bubbleOffsetIndex = 0
     private var bubbleLoadJob: Job? = null
     private var chestTickJob: Job? = null
+    private var chestTickMode = ChestTickMode.NONE
+    private var hasReadyChestVisible = false
     private var chestOpenJob: Job? = null
     private var chestBarVisible = false
     private var chestRewardView: ChestRewardBubbleView? = null
@@ -179,7 +182,15 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
 
                     is ApiResult.Failure -> {
                         if (!stopping) {
-                            Toast.makeText(this@PetOverlay, ChestRules.formatError(result.error), Toast.LENGTH_SHORT).show()
+                            val message = if (
+                                result.error.code == ApiCodes.CHEST_UNAVAILABLE ||
+                                result.error.code == ApiCodes.CHEST_COOLDOWN
+                            ) {
+                                getString(R.string.chest_overlay_synced)
+                            } else {
+                                ChestRules.formatError(result.error)
+                            }
+                            Toast.makeText(this@PetOverlay, message, Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -445,11 +456,15 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
             detachPetWindow()
             return
         }
+        val wasAttached = petAttached
         attachPetWindowIfNeeded()
         if (!petAttached) {
             burnIn.setActive(false)
             stopChestTick()
             return
+        }
+        if (!wasAttached && container.sessionManager.nextSilentSyncDelayMs() <= 0L) {
+            scope.launch { container.sessionManager.syncProfileSilently() }
         }
         if (!container.serverClock.synced.value) {
             scope.launch {
@@ -956,16 +971,50 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
                 progress = state.right.progress,
             ),
         )
-        val needsTick = (showLeft && state.left.remainingMs > 0L) || (showRight && state.right.remainingMs > 0L)
-        if (needsTick) startChestTick() else stopChestTick()
+        val needsCountdownTick = (showLeft && state.left.remainingMs > 0L) || (showRight && state.right.remainingMs > 0L)
+        val hasReadyChest = (showLeft && state.left.ready) || (showRight && state.right.ready)
+        hasReadyChestVisible = hasReadyChest
+        val nextMode = when {
+            needsCountdownTick -> ChestTickMode.COUNTDOWN
+            hasReadyChest -> ChestTickMode.READY_SYNC
+            else -> ChestTickMode.NONE
+        }
+        updateChestTick(nextMode)
     }
 
-    private fun startChestTick() {
-        if (chestTickJob?.isActive == true) return
+    private fun updateChestTick(mode: ChestTickMode) {
+        if (mode == ChestTickMode.NONE) {
+            stopChestTick()
+            return
+        }
+        if (mode == chestTickMode && chestTickJob?.isActive == true) return
+        stopChestTick()
+        chestTickMode = mode
         chestTickJob = scope.launch {
-            while (!stopping && petAttached && overlayAllowed && !container.petWindows.hidden.value) {
-                delay(1_000L)
-                refreshChestBadges()
+            when (mode) {
+                ChestTickMode.COUNTDOWN -> {
+                    while (!stopping && petAttached && overlayAllowed && !container.petWindows.hidden.value) {
+                        delay(1_000L)
+                        if (hasReadyChestVisible && container.sessionManager.nextSilentSyncDelayMs() <= 0L) {
+                            scope.launch { container.sessionManager.syncProfileSilently() }
+                        }
+                        refreshChestBadges()
+                    }
+                }
+
+                ChestTickMode.READY_SYNC -> {
+                    while (!stopping && petAttached && overlayAllowed && !container.petWindows.hidden.value) {
+                        val waitMs = container.sessionManager.nextSilentSyncDelayMs().coerceAtLeast(1_000L)
+                        delay(waitMs)
+                        if (stopping || !petAttached || !overlayAllowed || container.petWindows.hidden.value) break
+                        if (container.sessionManager.nextSilentSyncDelayMs() <= 0L) {
+                            container.sessionManager.syncProfileSilently()
+                        }
+                        refreshChestBadges()
+                    }
+                }
+
+                ChestTickMode.NONE -> Unit
             }
         }
     }
@@ -973,6 +1022,8 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
     private fun stopChestTick() {
         chestTickJob?.cancel()
         chestTickJob = null
+        chestTickMode = ChestTickMode.NONE
+        hasReadyChestVisible = false
     }
 
     private fun showChestReward(reward: ChestReward) {
@@ -1086,6 +1137,12 @@ internal class PetOverlay(context: Context, container: AppContainer, onClosed: (
             }
             close()
         }
+    }
+
+    private enum class ChestTickMode {
+        NONE,
+        COUNTDOWN,
+        READY_SYNC,
     }
 
     private data class SpriteKey(

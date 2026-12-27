@@ -151,7 +151,15 @@ class MainActivity : AppCompatActivity() {
         if (hideTaskCard) applyExcludeFromRecents(true)
         settingsController?.onResume()
         roomPageController?.onResume()
-        if (!leaving) restoreOverlays()
+        if (!leaving) {
+            restoreOverlays()
+            if (viewModel.sessionState.value is SessionState.SignedIn) {
+                val sessionManager = (application as WtaApplication).container.sessionManager
+                if (sessionManager.nextSilentSyncDelayMs() <= 0L) {
+                    lifecycleScope.launch { sessionManager.syncProfileSilently() }
+                }
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

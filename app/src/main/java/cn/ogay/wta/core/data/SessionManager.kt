@@ -1,5 +1,6 @@
 package cn.ogay.wta.core.data
 
+import cn.ogay.wta.core.model.ApiCodes
 import cn.ogay.wta.core.model.UserProfile
 import cn.ogay.wta.core.network.ApiError
 import cn.ogay.wta.core.network.ApiErrorKind
@@ -36,6 +37,8 @@ class SessionManager(
     val cachedAccount: StateFlow<CachedAccount?> = _cachedAccount.asStateFlow()
 
     private var profileSnapshot: ProfileSnapshot? = null
+    @Volatile
+    private var silentSyncAllowedAtMs: Long = 0L
     private val loginGeneration = MutableStateFlow(0L)
     internal val loginEpoch = loginGeneration.asStateFlow()
 
@@ -92,6 +95,7 @@ class SessionManager(
         val nextTotal = maxOf(current.totalClickCount ?: 0L, gross)
         val nextConsume = ((current.totalClickConsume ?: 0L).coerceAtLeast(0L) + clickConsume.coerceAtLeast(0L))
             .coerceAtMost(MAX_CLICK_TOTAL)
+        val now = clock()
         val updated = current.copy(
             totalClickCount = nextTotal,
             totalClickConsume = nextConsume,
@@ -99,7 +103,14 @@ class SessionManager(
             rightTreasureChest = rightNextTimeMs ?: current.rightTreasureChest,
         )
         _profile.value = updated
-        profileSnapshot = profileSnapshot?.copy(profile = updated)
+        profileSnapshot = profileSnapshot?.let { snap ->
+            if (leftNextTimeMs != null && rightNextTimeMs != null) {
+                snap.copy(profile = updated, fetchedAtMs = now)
+            } else {
+                snap.copy(profile = updated)
+            }
+        }
+        silentSyncAllowedAtMs = maxOf(silentSyncAllowedAtMs, now + PROFILE_FRESH_MS)
     }
 
     /** A delayed authentication error on an old socket must not log the next account out. */
@@ -163,6 +174,7 @@ class SessionManager(
                 if (updated != stored) store.write(updated)
                 tokenHolder.set(token)
                 profileSnapshot = ProfileSnapshot(token, profile, now)
+                silentSyncAllowedAtMs = now + PROFILE_FRESH_MS
                 _profile.value = profile
                 _cachedAccount.value = updated.toCachedAccount()
                 _state.value = SessionState.SignedIn(
@@ -178,9 +190,69 @@ class SessionManager(
     private fun noStoredSession(): RestoreResult {
         tokenHolder.set(null)
         profileSnapshot = null
+        silentSyncAllowedAtMs = 0L
         _profile.value = null
         _state.value = SessionState.SignedOut
         return RestoreResult.NoSession
+    }
+
+    /** Remaining wait before the next silent profile sync is allowed (0 means ready now). */
+    fun nextSilentSyncDelayMs(): Long {
+        if (state.value !is SessionState.SignedIn || tokenHolder.token() == null) return PROFILE_FRESH_MS
+        val remaining = silentSyncAllowedAtMs - clock()
+        return if (remaining in 1L..SILENT_RATE_LIMIT_BACKOFF_MS) remaining else 0L
+    }
+
+    /**
+     * Best-effort profile refresh shared by unlock, foreground resume, click report acks
+     * and ready-chest overlay checks. All callers share one single-flight lock, one
+     * 3-minute freshness window and failure/rate-limit backoff so rapid events never spam.
+     */
+    suspend fun syncProfileSilently(): Boolean = mutex.withLock {
+        val token = tokenHolder.token() ?: return@withLock false
+        if (_state.value !is SessionState.SignedIn) return@withLock false
+        val now = clock()
+        val remaining = silentSyncAllowedAtMs - now
+        if (remaining in 1L..SILENT_RATE_LIMIT_BACKOFF_MS) return@withLock false
+        val cached = profileSnapshot
+        if (cached != null && cached.token == token && now - cached.fetchedAtMs in 0L until PROFILE_FRESH_MS) {
+            silentSyncAllowedAtMs = cached.fetchedAtMs + PROFILE_FRESH_MS
+            return@withLock false
+        }
+        when (val result = authApi.fetchProfile(token)) {
+            is ApiResult.Failure -> {
+                if (result.error.isAuthFailure) {
+                    invalidateTokenLocked(store.read(), token)
+                } else {
+                    val backoff = if (
+                        result.error.kind == ApiErrorKind.RATE_LIMITED ||
+                        result.error.code == ApiCodes.RATE_LIMITED
+                    ) {
+                        SILENT_RATE_LIMIT_BACKOFF_MS
+                    } else {
+                        SILENT_FAILURE_BACKOFF_MS
+                    }
+                    silentSyncAllowedAtMs = clock() + backoff
+                }
+                false
+            }
+
+            is ApiResult.Success -> {
+                val fetchedAt = clock()
+                val profile = result.value
+                profileSnapshot = ProfileSnapshot(token, profile, fetchedAt)
+                silentSyncAllowedAtMs = fetchedAt + PROFILE_FRESH_MS
+                _profile.value = profile
+                val currentState = _state.value
+                if (currentState is SessionState.SignedIn) {
+                    _state.value = currentState.copy(
+                        playerId = profile.playerId,
+                        nickname = profile.nickname,
+                    )
+                }
+                true
+            }
+        }
     }
 
     /**
@@ -194,7 +266,7 @@ class SessionManager(
             )
         val now = clock()
         val cached = profileSnapshot
-        if (!force && cached != null && cached.token == token && now - cached.fetchedAtMs < PROFILE_FRESH_MS) {
+        if (!force && cached != null && cached.token == token && now - cached.fetchedAtMs in 0L until PROFILE_FRESH_MS) {
             return@withLock ApiResult.Success(cached.profile)
         }
 
@@ -207,8 +279,10 @@ class SessionManager(
             }
 
             is ApiResult.Success -> {
+                val fetchedAt = clock()
                 val profile = result.value
-                profileSnapshot = ProfileSnapshot(token, profile, now)
+                profileSnapshot = ProfileSnapshot(token, profile, fetchedAt)
+                silentSyncAllowedAtMs = fetchedAt + PROFILE_FRESH_MS
                 _profile.value = profile
                 val currentState = _state.value
                 _state.value = if (currentState is SessionState.SignedIn) {
@@ -318,6 +392,7 @@ class SessionManager(
         val now = clock()
         val merged = profile.preserveClickCountsFrom(_profile.value)
         profileSnapshot = ProfileSnapshot(token, merged, now)
+        silentSyncAllowedAtMs = now + PROFILE_FRESH_MS
         _profile.value = merged
         val stored = store.read()
         if (stored.token == token) {
@@ -360,6 +435,7 @@ class SessionManager(
         if (cleared != stored) store.write(cleared)
         tokenHolder.set(null)
         profileSnapshot = null
+        silentSyncAllowedAtMs = 0L
         _profile.value = null
         _state.value = SessionState.SignedOut
         _cachedAccount.value = cleared.toCachedAccount()
@@ -378,6 +454,7 @@ class SessionManager(
         store.write(cleared)
         tokenHolder.set(null)
         profileSnapshot = null
+        silentSyncAllowedAtMs = 0L
         _profile.value = null
         _state.value = SessionState.SignedOut
         _cachedAccount.value = null
@@ -416,6 +493,7 @@ class SessionManager(
         loginGeneration.value++
         tokenHolder.set(token)
         profileSnapshot = ProfileSnapshot(token, profile, now)
+        silentSyncAllowedAtMs = now + PROFILE_FRESH_MS
         _profile.value = profile
         _cachedAccount.value = next.toCachedAccount()
         _state.value = SessionState.SignedIn(
@@ -457,6 +535,7 @@ class SessionManager(
         if (stored.token == token) {
             if (tokenHolder.token() == token) tokenHolder.set(null)
             profileSnapshot = null
+            silentSyncAllowedAtMs = 0L
             _profile.value = null
             _state.value = SessionState.SignedOut
         }
@@ -475,7 +554,9 @@ class SessionManager(
         data class Invalid(val error: ApiError) : RenewalOutcome
     }
 
-    private companion object {
-        const val PROFILE_FRESH_MS = 5L * 60L * 1000L
+    internal companion object {
+        internal const val PROFILE_FRESH_MS = 3L * 60L * 1000L
+        internal const val SILENT_FAILURE_BACKOFF_MS = 2L * 60L * 1000L
+        internal const val SILENT_RATE_LIMIT_BACKOFF_MS = 10L * 60L * 1000L
     }
 }
