@@ -5,6 +5,9 @@ import androidx.datastore.core.okio.OkioStorage
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferencesSerializer
+import cn.ogay.wta.core.model.PresetRotationConfig
+import cn.ogay.wta.core.model.PresetRotationOrder
+import cn.ogay.wta.core.model.PresetRotationUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,6 +61,37 @@ class AppSettingsStoreTest {
         val reopened = AppSettingsStore(dataStore)
         assertEquals(1_700_000_000_000L, reopened.lastUpdateCheckMs.first())
         assertEquals("0.2.4", reopened.ignoredUpdateVersion.first())
+    }
+
+    @Test
+    fun presetRotationDefaultsAndPersistsAcrossReopen() = withStore { dataStore ->
+        val store = AppSettingsStore(dataStore)
+        assertEquals(PresetRotationConfig(), store.presetRotation.first())
+
+        store.updatePresetRotation {
+            it.copy(
+                enabled = true,
+                unit = PresetRotationUnit.HOURS,
+                minutes = 17, // snaps to 15
+                hours = 6,
+                order = PresetRotationOrder.RANDOM,
+                nextRotateAtMs = 1_800_000_000_000L,
+                lastPresetId = 42,
+            )
+        }
+        val reopened = AppSettingsStore(dataStore).presetRotation.first()
+        assertEquals(
+            PresetRotationConfig(
+                enabled = true,
+                unit = PresetRotationUnit.HOURS,
+                minutes = 15,
+                hours = 6,
+                order = PresetRotationOrder.RANDOM,
+                nextRotateAtMs = 1_800_000_000_000L,
+                lastPresetId = 42,
+            ),
+            reopened,
+        )
     }
 
     private fun withStore(block: suspend (DataStore<Preferences>) -> Unit) = runTest {

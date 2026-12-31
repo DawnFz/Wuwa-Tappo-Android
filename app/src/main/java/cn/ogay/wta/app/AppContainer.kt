@@ -24,6 +24,7 @@ import cn.ogay.wta.core.data.KuroChestApi
 import cn.ogay.wta.core.data.KuroCollectionApi
 import cn.ogay.wta.core.data.KuroRoomApi
 import cn.ogay.wta.core.data.PetOverlayStore
+import cn.ogay.wta.core.data.PresetAutoRotator
 import cn.ogay.wta.core.data.RoomHistoryStore
 import cn.ogay.wta.core.data.RoomManager
 import cn.ogay.wta.core.data.RoomOverlayStore
@@ -233,6 +234,27 @@ class AppContainer(
         chestRepository = chestRepository,
         clickState = clicks.state,
         alarmScheduler = AndroidAutoChestAlarmScheduler(appContext),
+        networkAvailable = ::networkAvailable,
+    ).also { it.start() }
+    internal val presetAutoRotator = PresetAutoRotator(
+        scope = appScope,
+        configFlow = appSettingsStore.presetRotation,
+        unlocked = screen.unlocked,
+        sessionState = sessionManager.state,
+        loginEpoch = sessionManager.loginEpoch,
+        profileProvider = { sessionManager.profile.value },
+        collectionState = collectionRepository.state,
+        ensurePresetsLoaded = collectionRepository::ensurePresetsLoaded,
+        applyPreset = appearanceRepository::applyPreset,
+        saveSchedule = { nextAtMs, lastPresetId ->
+            appSettingsStore.updatePresetRotation { current ->
+                if (!current.enabled) {
+                    current
+                } else {
+                    current.copy(nextRotateAtMs = nextAtMs, lastPresetId = lastPresetId)
+                }
+            }
+        },
         networkAvailable = ::networkAvailable,
     ).also { it.start() }
     internal val touchCounting = TouchCounting(

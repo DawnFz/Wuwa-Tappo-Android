@@ -19,9 +19,14 @@ import cn.ogay.wta.R
 import cn.ogay.wta.app.AppContainer
 import cn.ogay.wta.app.MainViewModel
 import cn.ogay.wta.app.applyExcludeFromRecents
+import cn.ogay.wta.core.data.CollectionState
+import cn.ogay.wta.core.data.PresetRotationRules
 import cn.ogay.wta.core.data.UpdateCheckResult
 import cn.ogay.wta.core.model.OutfitMode
 import cn.ogay.wta.core.model.PetOverlayConfig
+import cn.ogay.wta.core.model.PresetRotationConfig
+import cn.ogay.wta.core.model.PresetRotationOrder
+import cn.ogay.wta.core.model.PresetRotationUnit
 import cn.ogay.wta.core.model.UserProfile
 import cn.ogay.wta.databinding.PageSettingsBinding
 import cn.ogay.wta.feature.common.AppUpdateDialog
@@ -54,6 +59,9 @@ class SettingsPageController(
     private val updateDialog = AppUpdateDialog(activity)
     private var persistedHideTaskCard = false
     private var persistedAutoOpenChest = false
+    private var persistedPresetRotation = PresetRotationConfig()
+    private var activePresetUnit = PresetRotationUnit.MINUTES
+    private var trackingPresetSlider = false
     private var outfitMode = OutfitMode.FULL
     private val size = PercentControl(
         binding.settingsPetSizeSlider, binding.settingsPetSizeLabel,
@@ -91,6 +99,7 @@ class SettingsPageController(
         binding.settingsCheckUpdateButton.setOnClickListener { checkForUpdatesManual() }
         MaintenanceController(activity, binding.settingsMaintenance, container, viewModel)
         bindPetControls()
+        bindPresetRotationControls()
         observe(visible)
     }
 
@@ -123,7 +132,15 @@ class SettingsPageController(
         bindSwitch(binding.settingsPetBurnInSwitch) { copy(burnInShift = it) }
         bindSwitch(binding.settingsPetAlwaysShowChestSwitch) { copy(alwaysShowChest = it) }
         bindSwitch(binding.settingsPetBootSwitch) { copy(restoreOnBoot = it) }
-        bindSwitch(binding.settingsPetRotateSwitch) { copy(rotateLocally = it) }
+        binding.settingsPetRotateSwitch.setOnClickListener {
+            val checked = binding.settingsPetRotateSwitch.isChecked
+            saveConfig {
+                overlayStore.update { it.copy(rotateLocally = checked) }
+                if (checked && persistedPresetRotation.enabled) {
+                    appSettingsStore.updatePresetRotation { it.copy(enabled = false, nextRotateAtMs = 0L) }
+                }
+            }
+        }
         binding.settingsPetVisibilityButton.setOnClickListener { windows.setHidden(!windows.hidden.value) }
         binding.settingsPetOutfitMode.setItems(
             listOf(R.string.settings_pet_outfit_full, R.string.settings_pet_outfit_character, R.string.settings_pet_outfit_part)
@@ -140,6 +157,145 @@ class SettingsPageController(
         binding.settingsPetRandomOutfitButton.isEnabled = false
         binding.settingsPetRandomOutfitButton.setOnClickListener {
             viewModel.randomizeOutfit(outfitMode)
+        }
+    }
+
+    private fun bindPresetRotationControls() {
+        val card = binding.settingsPresetRotation
+        card.settingsPresetRotationSwitch.setOnClickListener {
+            val checked = card.settingsPresetRotationSwitch.isChecked
+            savePresetRotation { current ->
+                if (checked) {
+                    val next = current.copy(enabled = true)
+                    next.copy(nextRotateAtMs = System.currentTimeMillis() + next.intervalMs)
+                } else {
+                    current.copy(enabled = false, nextRotateAtMs = 0L)
+                }
+            }
+            if (checked && persisted.rotateLocally) {
+                saveConfig { overlayStore.update { it.copy(rotateLocally = false) } }
+            }
+        }
+        card.settingsPresetRotationOrder.setItems(
+            listOf(
+                activity.getString(R.string.settings_preset_rotation_order_sequential),
+                activity.getString(R.string.settings_preset_rotation_order_random),
+            ),
+        ) { position ->
+            val order = PresetRotationOrder.entries[position]
+            if (order == persistedPresetRotation.order) return@setItems
+            savePresetRotation { it.copy(order = order) }
+        }
+        card.settingsPresetRotationUnit.setItems(
+            listOf(
+                activity.getString(R.string.settings_preset_rotation_unit_minutes),
+                activity.getString(R.string.settings_preset_rotation_unit_hours),
+            ),
+        ) { position ->
+            val unit = PresetRotationUnit.entries[position]
+            if (unit == activePresetUnit) return@setItems
+            activePresetUnit = unit
+            val preview = persistedPresetRotation.copy(unit = unit)
+            renderPresetSlider(preview, force = true)
+            savePresetRotation { current ->
+                val next = current.copy(unit = unit)
+                if (next.enabled) next.copy(nextRotateAtMs = System.currentTimeMillis() + next.intervalMs) else next
+            }
+        }
+        card.settingsPresetRotationSlider.keyProgressIncrement = 1
+        card.settingsPresetRotationSlider.setOnSeekBarChangeListener(
+            object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    val unit = activePresetUnit
+                    val value = when (unit) {
+                        PresetRotationUnit.MINUTES -> PresetRotationConfig.minutesForStep(progress)
+                        PresetRotationUnit.HOURS -> PresetRotationConfig.hoursForStep(progress)
+                    }
+                    card.settingsPresetRotationIntervalLabel.text = formatPresetInterval(unit, value)
+                    if (!trackingPresetSlider) commitPresetInterval(unit, value)
+                }
+
+                override fun onStartTrackingTouch(bar: SeekBar) {
+                    trackingPresetSlider = true
+                }
+
+                override fun onStopTrackingTouch(bar: SeekBar) {
+                    trackingPresetSlider = false
+                    val unit = activePresetUnit
+                    val value = when (unit) {
+                        PresetRotationUnit.MINUTES -> PresetRotationConfig.minutesForStep(bar.progress)
+                        PresetRotationUnit.HOURS -> PresetRotationConfig.hoursForStep(bar.progress)
+                    }
+                    commitPresetInterval(unit, value)
+                }
+            },
+        )
+        renderPresetRotation(persistedPresetRotation)
+    }
+
+    private fun commitPresetInterval(unit: PresetRotationUnit, value: Int) {
+        savePresetRotation { current ->
+            val next = when (unit) {
+                PresetRotationUnit.MINUTES -> current.copy(unit = unit, minutes = value)
+                PresetRotationUnit.HOURS -> current.copy(unit = unit, hours = value)
+            }
+            if (next.enabled) next.copy(nextRotateAtMs = System.currentTimeMillis() + next.intervalMs) else next
+        }
+    }
+
+    private fun savePresetRotation(transform: (PresetRotationConfig) -> PresetRotationConfig) {
+        activity.lifecycleScope.launch {
+            try {
+                appSettingsStore.updatePresetRotation(transform)
+            } catch (_: IOException) {
+                renderPresetRotation(persistedPresetRotation)
+                viewModel.postMessage(activity.getString(R.string.settings_app_save_failed))
+            }
+        }
+    }
+
+    private fun renderPresetRotation(config: PresetRotationConfig) {
+        persistedPresetRotation = config
+        activePresetUnit = config.unit
+        val card = binding.settingsPresetRotation
+        card.settingsPresetRotationSwitch.isChecked = config.enabled
+        card.settingsPresetRotationOrder.select(config.order.ordinal)
+        card.settingsPresetRotationUnit.select(config.unit.ordinal)
+        renderPresetSlider(config, force = false)
+    }
+
+    private fun renderPresetSlider(config: PresetRotationConfig, force: Boolean) {
+        if (trackingPresetSlider && !force) return
+        val card = binding.settingsPresetRotation
+        val slider = card.settingsPresetRotationSlider
+        val maxStep = when (config.unit) {
+            PresetRotationUnit.MINUTES -> PresetRotationConfig.MINUTE_SLIDER_MAX
+            PresetRotationUnit.HOURS -> PresetRotationConfig.HOUR_SLIDER_MAX
+        }
+        val step = when (config.unit) {
+            PresetRotationUnit.MINUTES -> PresetRotationConfig.stepForMinutes(config.minutes)
+            PresetRotationUnit.HOURS -> PresetRotationConfig.stepForHours(config.hours)
+        }
+        if (slider.max != maxStep) slider.max = maxStep
+        slider.progress = step
+        card.settingsPresetRotationIntervalLabel.text = formatPresetInterval(config.unit, config.activeValue)
+    }
+
+    private fun formatPresetInterval(unit: PresetRotationUnit, value: Int): String = when (unit) {
+        PresetRotationUnit.MINUTES -> activity.getString(R.string.settings_preset_rotation_interval_minutes, value)
+        PresetRotationUnit.HOURS -> activity.getString(R.string.settings_preset_rotation_interval_hours, value)
+    }
+
+    private fun renderPresetHint(state: CollectionState, profile: UserProfile?) {
+        val scoped = state.forProfile(profile)
+        val count = PresetRotationRules.validPresets(scoped.presets).size
+        binding.settingsPresetRotation.settingsPresetRotationHint.text = if (
+            scoped.presetsLoaded && count < PresetRotationRules.MIN_PRESETS
+        ) {
+            activity.getString(R.string.settings_preset_rotation_need_more, count)
+        } else {
+            activity.getString(R.string.settings_preset_rotation_note)
         }
     }
 
@@ -241,10 +397,21 @@ class SettingsPageController(
             try {
                 coroutineScope {
                     launch {
-                        viewModel.profile.collect(::renderProfile)
+                        viewModel.profile.collect { profile ->
+                            renderProfile(profile)
+                            renderPresetHint(viewModel.collectionState.value, profile)
+                        }
+                    }
+                    launch {
+                        viewModel.collectionState.collect { state ->
+                            renderPresetHint(state, viewModel.profile.value)
+                        }
                     }
                     launch {
                         overlayStore.config.collect(::renderConfig)
+                    }
+                    launch {
+                        appSettingsStore.presetRotation.collect(::renderPresetRotation)
                     }
                     launch {
                         appSettingsStore.hideTaskCard.collect { hidden ->

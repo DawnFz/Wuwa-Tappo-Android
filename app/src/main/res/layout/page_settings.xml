@@ -471,6 +471,10 @@
         </LinearLayout>
 
         <include
+            android:id="@+id/settingsPresetRotation"
+            layout="@layout/settings_preset_rotation" />
+
+        <include
             android:id="@+id/settingsGeneral"
             layout="@layout/settings_general" />
 

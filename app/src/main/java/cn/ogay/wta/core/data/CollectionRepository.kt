@@ -33,10 +33,18 @@ data class CollectionState(
     val inventoryPending: Boolean = false,
     val newAssetIds: Set<Int> = emptySet(),
     val bagAccountId: Long? = null,
+    val presetAccountId: Long? = null,
 ) {
     /** Never project a previously signed-in account's inventory onto the active profile. */
     fun forProfile(profile: UserProfile?): CollectionState =
-        if (bagAccountId != null && bagAccountId != profile?.id) CollectionState() else this
+        if (
+            (bagAccountId != null && bagAccountId != profile?.id) ||
+            (presetAccountId != null && presetAccountId != profile?.id)
+        ) {
+            CollectionState()
+        } else {
+            this
+        }
 
     /** Do not rely on a stale plus button or treat an unread list as an empty one. */
     val presetsReady: Boolean get() = presetsLoaded && presetError == null && !refreshing
@@ -111,6 +119,24 @@ class CollectionRepository(
             _state.update { it.copy(refreshing = true) }
             try {
                 fetchBagsLocked()
+            } finally {
+                _state.update { it.copy(refreshing = false) }
+            }
+            _state.value
+        }
+    }
+
+    /** Ensures presets are loaded for the active account without pulling the full bag list. */
+    suspend fun ensurePresetsLoaded(): CollectionState = withContext(ioDispatcher) {
+        operationMutex.withLock {
+            val accountId = profileProvider()?.id ?: return@withLock _state.value
+            val current = _state.value
+            if (current.presetsLoaded && (current.presetAccountId == null || current.presetAccountId == accountId)) {
+                return@withLock current
+            }
+            _state.update { it.copy(refreshing = true) }
+            try {
+                fetchPresetsLocked()
             } finally {
                 _state.update { it.copy(refreshing = false) }
             }
@@ -327,12 +353,15 @@ class CollectionRepository(
         }
     }
 
-    private suspend fun fetchPresetsLocked(): Boolean =
-        when (val result = api.listPresets()) {
+    private suspend fun fetchPresetsLocked(): Boolean {
+        val accountId = profileProvider()?.id
+        return when (val result = api.listPresets()) {
             is ApiResult.Success -> {
+                if (profileProvider()?.id != accountId) return true
                 _state.update {
                     it.copy(
                         presets = result.value,
+                        presetAccountId = accountId,
                         presetsLoaded = true,
                         presetError = null,
                     )
@@ -345,6 +374,7 @@ class CollectionRepository(
                 reportAuthFailure(result.error)
             }
         }
+    }
 
     private suspend fun reportAuthFailure(error: ApiError): Boolean {
         if (!error.isAuthFailure) return false

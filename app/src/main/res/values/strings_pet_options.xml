@@ -15,6 +15,18 @@
     <string name="settings_pet_outfit_now">立即换装并同步账号</string>
     <string name="settings_pet_rotate_local">每 30 分钟本机轮换</string>
     <string name="settings_pet_rotate_note">按上方选择轮换自己的桌宠，不改账号或房间外观。需已读取本账号背包，仅显示兼容的已装备表情。锁屏、暂隐或关闭时还原，恢复显示后重新计时。</string>
+    <string name="settings_preset_rotation_title">预设自动轮换</string>
+    <string name="settings_preset_rotation_enable">定时自动轮换预设</string>
+    <string name="settings_preset_rotation_order">轮换顺序</string>
+    <string name="settings_preset_rotation_order_sequential">顺序</string>
+    <string name="settings_preset_rotation_order_random">随机</string>
+    <string name="settings_preset_rotation_unit_minutes">分钟</string>
+    <string name="settings_preset_rotation_unit_hours">小时</string>
+    <string name="settings_preset_rotation_interval_label">轮换时长</string>
+    <string name="settings_preset_rotation_interval_minutes">轮换时长：每 %1$d 分钟</string>
+    <string name="settings_preset_rotation_interval_hours">轮换时长：每 %1$d 小时</string>
+    <string name="settings_preset_rotation_note">到点自动切换下一套「我的预设」并同步到账号与联机房间，与上方「每 30 分钟本机轮换」互斥。息屏期间不唤醒，解锁后若已到点将自动补换。</string>
+    <string name="settings_preset_rotation_need_more">当前仅有 %1$d 个预设，至少在「背包」中保存 2 个预设后才会自动轮换。</string>
     <string name="pet_show_all">恢复全部桌宠</string>
     <string name="pet_hide_all">暂隐全部桌宠</string>
 </resources>

@@ -47,7 +47,7 @@ app/src/main/java/cn/ogay/wta/
 - `CatalogRepository` 拉取活动配置、图鉴与外观/字典映射，构建 `CatalogIndex`（角色、系列、稀有度、物品信息），提供文件缓存与自动/手动刷新冷却。`ServerClock` 以 `/api/common/activity-config` 的 `server_time` 配合单调时钟维护服务器时间锚点。`CollectionRepository` 管理背包、预设、收藏、合成和兑换，并按账号保存新物品提示。
 - `ChestRepository` 与 `ChestRules` 管理左右宝箱状态、本地单调冷却、开启与奖励解析；开箱时先推进 `ClickSync` 外部确认水位再更新 `SessionManager` 资料，防止并发触摸重复计入。`AutoChestOpener` 在进程级按需运行（默认关闭，开启前二次确认），锁屏期间借助 `AlarmManager.setAndAllowWhileIdle`（`AutoChestAlarmReceiver`）与 `5~30s` 随机延迟尽量定时唤醒，重启/覆盖安装后经 `PetOverlayBootReceiver` 补设闹钟，遇限流与错误指数退避，无需 `Service`、前台通知或额外权限。
 - `AppUpdateChecker` 与 `AppUpdateRules` 经 `PublicJsonClient`（不携带账号 Token）优先请求 `https://wta.ogay.cn/update`（Cloudflare Worker 边缘缓存）并回退 GitHub Releases API；仅做版本检测与原生 `Spannable` 更新日志弹窗，点击跳转系统浏览器，不提供内置 APK 下载。
-- `AppearanceRepository` 通过 `AppearanceRules` 过滤不兼容表情（切换角色时只保留通用或目标角色表情，最多 5 个），并通过 `OutfitRandomizer` 支持整套/角色/配件随机换装。
+- `AppearanceRepository` 通过 `AppearanceRules` 过滤不兼容表情（切换角色时只保留通用或目标角色表情，最多 5 个），并通过 `OutfitRandomizer` 支持整套/角色/配件随机换装。`PresetAutoRotator` 在进程级管理定时预设自动轮换（默认关闭，与本机随机轮换互斥），支持「顺序 / 随机」和「分钟（5~60，步进 5）/ 小时（1~24）」两档自定义时长，持久化下次轮换时间戳并在到点后调用 `AppearanceRepository.applyPreset` 同步账号与联机房间；息屏暂停、解锁到点自动补换一次。
 - `SynthesisRules` 集中定义升阶 10 材料、平阶 5 材料、收藏保护及按品类/稀有度分组的校验规则。
 - `ImageStore` 负责远程图片采样解码与内存/磁盘缓存；`RemoteImageLoader` 绑定目标 View，避免主线程解码与重复请求。
 - 固定 UI 遮罩由 `LocalArtCache` 按需解码；放入独立 `Dialog` 的 View 根需要显式设置 `ViewTreeLifecycleOwner`，否则未命中的遮罩无法启动后台解码。
@@ -85,7 +85,7 @@ app/src/main/java/cn/ogay/wta/
 | 位置 | 内容 |
 | --- | --- |
 | DataStore `wta_session` | 当前/缓存 Token、玩家 ID、昵称、过期时间、会话版本、记住的触摸账号与方式 |
-| DataStore `wta_app_settings` | 应用通用偏好：后台卡片隐藏、自动开宝箱、更新检测时间与忽略版本 |
+| DataStore `wta_app_settings` | 应用通用偏好：后台卡片隐藏、自动开宝箱、预设自动轮换配置与定时锚点、更新检测时间与忽略版本 |
 | DataStore `wta_pet_overlay` | 自桌宠开关、大小、不透明度、穿透、防烧屏微移、总是显示宝箱倒计时、位置、表情概率、随机换装/轮换偏好 |
 | DataStore `wta_room_overlay` | 房间“仅显示自己”、隐藏成员 uid、按方向和 uid 保存的成员窗口位置 |
 | DataStore `wta_room_history` | 按账号保存的最近房号与置顶项（默认关闭记录） |
